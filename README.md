@@ -18,7 +18,10 @@ computer except the audio Chrome's speech service hears (see "Privacy" below).
    speech recognition it needs.
 2. Read the notice and click **Got it**.
 3. Click **Start listening** and allow the microphone when Chrome asks.
-4. No microphone? Type call-outs in the box under the log, or press
+4. On a phone, open the same link in Chrome. The mic is the round button, the
+   strip beside it opens the voice log, and the browser menu has
+   **Add to Home screen** to keep it as an app.
+5. No microphone? Type call-outs in the box under the log, or press
    **Play demo exam**.
 
 ## Running it on your own Mac (optional)

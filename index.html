@@ -2,17 +2,25 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Clock Hour</title>
 <meta name="description" content="Voice charting for ophthalmology. Call out findings and Clock Hour draws them on the fundus and anterior segment charts and writes the note. A prototype with invented cases only.">
-<meta name="theme-color" content="#213b66">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#162023" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clock Hour">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Clock Hour: voice charting for ophthalmology">
 <meta property="og:description" content="Call out findings and Clock Hour draws them on the eye charts and writes the note. A prototype with invented cases only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=6">
+<link rel="stylesheet" href="css/app.css?v=7">
 </head>
 <body>
 
@@ -175,16 +183,17 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="js/catalog.js?v=6"></script>
-<script src="js/parser.js?v=6"></script>
-<script src="js/fundus.js?v=6"></script>
-<script src="js/anterior.js?v=6"></script>
-<script src="js/summary.js?v=6"></script>
-<script src="js/macros.js?v=6"></script>
-<script src="js/store.js?v=6"></script>
-<script src="js/speech.js?v=6"></script>
-<script src="js/demo.js?v=6"></script>
-<script src="js/app.js?v=6"></script>
-<script src="js/notice.js?v=6"></script>
+<script src="js/catalog.js?v=7"></script>
+<script src="js/parser.js?v=7"></script>
+<script src="js/fundus.js?v=7"></script>
+<script src="js/anterior.js?v=7"></script>
+<script src="js/summary.js?v=7"></script>
+<script src="js/macros.js?v=7"></script>
+<script src="js/store.js?v=7"></script>
+<script src="js/speech.js?v=7"></script>
+<script src="js/demo.js?v=7"></script>
+<script src="js/app.js?v=7"></script>
+<script src="js/notice.js?v=7"></script>
+<script src="js/mobile.js?v=7"></script>
 </body>
 </html>
