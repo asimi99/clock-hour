@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clock Hour: fundus renderer harness</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 14px 16px 30px; font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; background: #f1efe9; color: #1c1917; }
+  body.dark { background: #1c1917; color: #e7e5e4; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  p.how { margin: 0 0 12px; font-size: 12px; opacity: 0.75; }
+  p.how a { color: inherit; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cell, 350px), 1fr)); gap: 12px; }
+  figure { margin: 0; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 11.5px; margin-top: 4px; }
+  figcaption b { font-weight: 650; }
+  figcaption a { color: inherit; text-decoration: none; }
+  figcaption a:hover { text-decoration: underline; }
+  ol.key { margin: 3px 0 0; padding: 0; list-style: none; columns: 2; column-gap: 10px; font-size: 10.5px; opacity: 0.85; }
+  ol.key li { break-inside: avoid; }
+  ol.key li.off { text-decoration: line-through; opacity: 0.6; }
+  #errors { color: #b91c1c; font-weight: 650; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Fundus chart renderer (CH.fundus)</h1>
+<p class="how">Query options: <code>?only=&lt;key&gt;</code> shows one chart large, <code>?cell=420</code> sets the tile width, <code>?dark=1</code> uses a dark page, <code>?key=0</code> hides the legends, <code>?zoom=x,y,w,h</code> crops every chart to that part of the 440 by 440 view box. Click a caption to open that chart on its own.</p>
+<div id="errors"></div>
+<div id="grid"></div>
+
+<script src="../js/catalog.js"></script>
+<script src="../js/fundus.js"></script>
+<script>
+(function () {
+  'use strict';
+  var CH = window.CH;
+  var qs = new URLSearchParams(location.search);
+  var seq = 0;
+
+  /* One finding. `more` may carry { size, attrs, id, assumed }. */
+  function F(eye, type, loc, more) {
+    more = more || {};
+    seq += 1;
+    return {
+      id: more.id || 'h' + seq, eye: eye, chart: 'fundus', type: type,
+      loc: Object.assign({ clock: null, clockFrom: null, clockTo: null, full: false, zone: null, r: null, at: null, ref: null, quadrant: null }, loc || {}),
+      size: more.size || null, attrs: more.attrs || {}, note: '', text: '', assumed: [],
+    };
+  }
+  function q(eye, word) { return CH.geo.quadrantClock(eye, word); }
+
+  var charts = [];
+  function chart(key, title, eye, findings, opts) {
+    charts.push(Object.assign({ key: key, title: title, eye: eye, findings: findings }, opts || {}));
+  }
+
+  /* ── Base charts ─────────────────────────────────────────────────────── */
+  chart('empty-od', 'Empty chart, right eye', 'OD', []);
+  chart('empty-os', 'Empty chart, left eye (C/D 0.8)', 'OS', [], { exam: { fundus: { cdr: '0.8' } } });
+
+  /* ── Clinical scenarios ──────────────────────────────────────────────── */
+  chart('od-rd', 'OD: horseshoe tear at 11, lattice 12 to 2, macula-on detachment 10 to 1, PVD, vitreous pigment', 'OD', [
+    F('OD', 'rd', { clockFrom: 10, clockTo: 1 }, { attrs: { maculaOn: true } }),
+    F('OD', 'horseshoe_tear', { clock: 11, zone: 'ant_equator' }, { size: { w: 1.5, h: null, unit: 'DD' } }),
+    F('OD', 'lattice', { clockFrom: 12, clockTo: 2, zone: 'ant_equator' }),
+    F('OD', 'pvd', {}),
+    F('OD', 'vitreous_pigment', {}),
+  ], { exam: { fundus: { cdr: '0.4' } } });
+
+  chart('os-rd', 'OS: macula-off inferior detachment 3 to 9, operculated hole at 5, laser 10 to 11', 'OS', [
+    F('OS', 'rd', { clockFrom: 3, clockTo: 9 }, { attrs: { maculaOn: false } }),
+    F('OS', 'operculated_hole', { clock: 5, zone: 'ant_equator' }),
+    F('OS', 'laser_scars', { clockFrom: 10, clockTo: 11, zone: 'ant_equator' }),
+  ], { exam: { fundus: { cdr: '0.3' } } });
+
+  chart('status', 'Sealed horseshoe tear at 1 (laser ring); resolved dot-blot haemorrhage at 7; resolved lattice 4 to 5; sealed hole at 10', 'OD', [
+    F('OD', 'horseshoe_tear', { clock: 1, zone: 'ant_equator' }, { attrs: { status: 'sealed' } }),
+    F('OD', 'dot_blot', { clock: 7, zone: 'mid_periphery' }, { size: { w: 2, h: null, unit: 'DD' }, attrs: { status: 'resolved' } }),
+    F('OD', 'lattice', { clockFrom: 4, clockTo: 5, zone: 'ant_equator' }, { attrs: { status: 'resolved' } }),
+    F('OD', 'atrophic_hole', { clock: 10, zone: 'ant_equator' }, { attrs: { status: 'sealed' } }),
+    F('OD', 'preretinal_heme', { clock: 5, zone: 'arcades' }, { attrs: { status: 'stable' } }),
+  ]);
+
+  chart('selected', 'Selected lesion: the tear at 2 (orange halo, filled callout); lattice not selected', 'OS', [
+    F('OS', 'horseshoe_tear', { clock: 2, zone: 'ant_equator' }, { id: 'sel-tear' }),
+    F('OS', 'lattice', { clockFrom: 6, clockTo: 8, zone: 'ant_equator' }),
+    F('OS', 'cws', { clock: 11, zone: 'arcades' }),
+  ], { selectedId: 'sel-tear' });
+
+  chart('selected-arc', 'Selected arc and sector lesions use the same halo', 'OD', [
+    F('OD', 'lattice', { clockFrom: 10, clockTo: 12, zone: 'ant_equator' }, { id: 'sel-arc' }),
+    F('OD', 'retinoschisis', { clockFrom: 4, clockTo: 6 }),
+  ], { selectedId: 'sel-arc' });
+
+  chart('assumed', 'Location assumed (grey dashed cue): tear with no zone said, hole with no zone, lattice with only a clock; SRF halo on the tear at 8', 'OD', [
+    F('OD', 'horseshoe_tear', { clock: 2 }),
+    F('OD', 'atrophic_hole', { clock: 4 }),
+    F('OD', 'lattice', { clock: 10 }),
+    F('OD', 'horseshoe_tear', { clock: 8, zone: 'ant_equator' }, { attrs: { srf: true } }),
+    F('OD', 'rd', { clockFrom: 5, clockTo: 7 }),
+  ]);
+
+  chart('labels', 'Caller-supplied labels ("1", "2a", "12", "RD")', 'OS', [
+    F('OS', 'horseshoe_tear', { clock: 10, zone: 'ant_equator' }, { id: 'la' }),
+    F('OS', 'atrophic_hole', { clock: 10.6, zone: 'ant_equator' }, { id: 'lb' }),
+    F('OS', 'operculated_hole', { clock: 9.4, zone: 'ant_equator' }, { id: 'lc' }),
+    F('OS', 'rd', { clockFrom: 8, clockTo: 12 }, { id: 'ld', attrs: { maculaOn: true } }),
+  ], { labels: { la: '1', lb: '2a', lc: '12', ld: 'RD' } });
+
+  /* ── Tamponade and surgery ───────────────────────────────────────────── */
+  chart('gas-70', 'Gas bubble 70% with a sealed tear at 12 and laser', 'OD', [
+    F('OD', 'gas', {}, { attrs: { percent: 70 } }),
+    F('OD', 'horseshoe_tear', { clock: 12, zone: 'ant_equator' }, { attrs: { status: 'sealed' } }),
+  ]);
+  chart('gas-20', 'Gas bubble 20%', 'OS', [F('OS', 'gas', {}, { attrs: { percent: 20 } })]);
+  chart('gas-default', 'Gas bubble, percentage not said (50%)', 'OD', [F('OD', 'gas', {})]);
+  chart('gas-100', 'Gas bubble 100%', 'OS', [F('OS', 'gas', {}, { attrs: { percent: 100 } })]);
+  chart('oil', 'Silicone oil with an encircling buckle and 360 laser', 'OD', [
+    F('OD', 'oil', {}),
+    F('OD', 'buckle', { full: true, zone: 'ant_equator' }),
+    F('OD', 'laser_scars', { full: true, zone: 'equator' }),
+  ]);
+  chart('total-rd', 'Total detachment (full, macula off) with a giant retinal tear 10 to 2', 'OS', [
+    F('OS', 'rd', { full: true }, { attrs: { maculaOn: false } }),
+    F('OS', 'giant_tear', { clockFrom: 10, clockTo: 2, zone: 'ant_equator' }),
+  ]);
+  chart('pdr', 'Proliferative diabetic retinopathy: PRP, NVD, NVE, vitreous haemorrhage, TRD along the arcade', 'OD', [
+    F('OD', 'prp', {}),
+    F('OD', 'nvd', {}),
+    F('OD', 'nve', { clock: 10, zone: 'arcades' }),
+    F('OD', 'vitreous_heme', {}),
+    F('OD', 'trd', { clockFrom: 12, clockTo: 2, zone: 'arcades' }),
+    F('OD', 'macular_edema', {}),
+  ]);
+
+  /* ── Posterior pole (try ?only=pole-od,pole-os&zoom=120,120,200,200) ──── */
+  chart('pole-od', 'Posterior pole: disc haemorrhage at 7 (C/D 0.7), PVD, ERM, flame along the superotemporal arcade, cotton-wool spot', 'OD', [
+    F('OD', 'flame', { at: 'disc', clock: 7 }),
+    F('OD', 'pvd', {}),
+    F('OD', 'erm', {}),
+    F('OD', 'flame', { clock: 11, zone: 'arcades' }),
+    F('OD', 'cws', { clock: 1, zone: 'arcades' }),
+    F('OD', 'exudates', { ref: { landmark: 'fovea', dist: 1.5, unit: 'DD', dir: 8 } }),
+  ], { exam: { fundus: { cdr: '0.7' } } });
+  chart('pole-os', 'Posterior pole: NVD, CNV with subretinal haemorrhage 2 DD inferior to the fovea, drusen, macular hole', 'OS', [
+    F('OS', 'nvd', {}),
+    F('OS', 'drusen', {}),
+    F('OS', 'macular_hole', {}),
+    F('OS', 'subretinal_heme', { ref: { landmark: 'fovea', dist: 2, unit: 'DD', dir: 6 } }),
+    F('OS', 'cnv', { ref: { landmark: 'fovea', dist: 2, unit: 'DD', dir: 2 } }),
+    F('OS', 'microaneurysms', { ref: { landmark: 'fovea', dist: 2.5, unit: 'DD', dir: 11 } }),
+  ]);
+
+  /* ── Sector shapes across spans and depths ───────────────────────────── */
+  chart('sec-a', 'Sectors: macula-on RD 10 to 1; RD 4 to 5 (extent not said: cue); shallow RD 7 to 8 anterior to the equator', 'OD', [
+    F('OD', 'rd', { clockFrom: 10, clockTo: 1 }, { attrs: { maculaOn: true } }),
+    F('OD', 'rd', { clockFrom: 4, clockTo: 5 }),
+    F('OD', 'rd', { clockFrom: 7, clockTo: 8, zone: 'ant_equator' }),
+  ]);
+  chart('sec-b', 'Sectors: macula-on RD 8 to 4 (eight clock hours); schisis 5 to 7 to the equator', 'OS', [
+    F('OS', 'rd', { clockFrom: 8, clockTo: 4 }, { attrs: { maculaOn: true } }),
+    F('OS', 'retinoschisis', { clockFrom: 5, clockTo: 7, zone: 'equator' }),
+  ]);
+  chart('sec-c', 'Sectors: macula-off RD 10 to 2; schisis 4 to 8 posterior to the equator', 'OD', [
+    F('OD', 'rd', { clockFrom: 10, clockTo: 2 }, { attrs: { maculaOn: false } }),
+    F('OD', 'retinoschisis', { clockFrom: 4, clockTo: 8, zone: 'post_equator' }),
+  ]);
+  chart('sec-d', 'Sectors: macula-off RD 2 to 11 (nine clock hours)', 'OS', [
+    F('OS', 'rd', { clockFrom: 2, clockTo: 11 }, { attrs: { maculaOn: false } }),
+  ]);
+  chart('sec-e', 'Sectors: total RD with the macula still on (ring)', 'OD', [
+    F('OD', 'rd', { full: true }, { attrs: { maculaOn: true } }),
+  ]);
+  chart('sec-g', 'Sectors: 360 schisis to the equator; narrow RD 12:30 to 1:30, macula on; sealed and resolved sectors', 'OS', [
+    F('OS', 'retinoschisis', { full: true, zone: 'equator' }),
+    F('OS', 'rd', { clockFrom: 12.5, clockTo: 1.5 }, { attrs: { maculaOn: true } }),
+    F('OS', 'rd', { clockFrom: 4, clockTo: 5, zone: 'equator' }, { attrs: { status: 'sealed' } }),
+    F('OS', 'rd', { clockFrom: 7, clockTo: 9, zone: 'post_equator' }, { attrs: { status: 'resolved' } }),
+  ]);
+  chart('sec-f', 'Sectors: RD with only a clock hour (3 hours assumed); RD 12 to 6 to the mid-periphery', 'OS', [
+    F('OS', 'rd', { clock: 10.5 }),
+    F('OS', 'rd', { clockFrom: 12, clockTo: 6, zone: 'mid_periphery' }),
+  ]);
+
+  /* ── Review checks (try ?only=rv-clock-od,rv-clock-os,rv-zones-od,rv-zones-os) ── */
+  ['OD', 'OS'].forEach(function (eye) {
+    var fs = [], lb = {};
+    for (var h = 1; h <= 12; h++) {
+      var a = F(eye, 'retinal_tuft', { clock: h, zone: 'equator' }, { size: { w: 0.3, h: null, unit: 'DD' } }); fs.push(a); lb[a.id] = String(h);
+      var b = F(eye, 'atrophic_hole', { clock: h + 0.5, zone: 'ant_equator' }, { size: { w: 0.3, h: null, unit: 'DD' } }); fs.push(b); lb[b.id] = h + '½';
+    }
+    chart('rv-clock-' + eye.toLowerCase(), eye + ': a tuft at every clock hour on the equator (label = hour); holes at the half hours anterior to the equator', eye, fs, { labels: lb });
+  });
+  var ZONES = ['posterior_pole', 'arcades', 'mid_periphery', 'post_equator', 'equator', 'ant_equator', 'periphery', 'ora', 'pars_plana'];
+  ['OD', 'OS'].forEach(function (eye, k) {
+    var fs = [], lb = {};
+    ZONES.forEach(function (z, j) { var f = F(eye, 'atrophic_hole', { clock: k ? 8 : 2, zone: z }, { size: { w: 0.3, h: null, unit: 'DD' } }); fs.push(f); lb[f.id] = String(j + 1); });
+    ZONES.forEach(function (z, j) { var f = F(eye, 'retinal_tuft', { clock: k ? 4.5 : 10.5, zone: z }); fs.push(f); lb[f.id] = String(j + 1); });
+    chart('rv-zones-' + eye.toLowerCase(), eye + ': zones 1-9 from centre out (pole, arcades, mid-periphery, post-equator, equator, ant-equator, periphery, ora, pars plana)', eye, fs, { labels: lb });
+  });
+  ['OD', 'OS'].forEach(function (eye) {
+    var fs = [], lb = {};
+    ['superior', 'superonasal', 'nasal', 'inferonasal', 'inferior', 'inferotemporal', 'temporal', 'superotemporal'].forEach(function (w) {
+      var f = F(eye, 'atrophic_hole', { clock: q(eye, w), zone: 'mid_periphery', quadrant: w }, { size: { w: 0.5, h: null, unit: 'DD' } });
+      fs.push(f); lb[f.id] = w.replace('superior', 'S').replace('inferior', 'I').replace('supero', 'S').replace('infero', 'I').replace('nasal', 'N').replace('temporal', 'T');
+    });
+    chart('rv-quad-' + eye.toLowerCase(), eye + ': quadrant words (S, SN, N, IN, I, IT, T, ST)', eye, fs, { labels: lb });
+  });
+  ['OD', 'OS'].forEach(function (eye) {
+    var fs = [];
+    [12, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(function (h) { fs.push(F(eye, 'horseshoe_tear', { clock: h, zone: 'ant_equator' }, { size: { w: 2.2, h: null, unit: 'DD' } })); });
+    fs.push(F(eye, 'operculated_hole', { clock: 2.2, zone: 'equator' }, { size: { w: 1, h: null, unit: 'DD' } }));
+    fs.push(F(eye, 'giant_tear', { clockFrom: 7, clockTo: 8.5, zone: 'equator' }));
+    chart('rv-hst-' + eye.toLowerCase(), eye + ': large horseshoe tears every 1:30 (apex toward the posterior pole, horns toward the ora); operculated hole at 2:12; GRT 7 to 8:30 at the equator', eye, fs);
+  });
+  chart('rv-rd-10-2','RD from 10 to 2 (superior, through 12), macula on', 'OD', [F('OD', 'rd', { clockFrom: 10, clockTo: 2 }, { attrs: { maculaOn: true } })]);
+  chart('rv-rd-4-8', 'RD from 4 to 8 (inferior), macula on', 'OS', [F('OS', 'rd', { clockFrom: 4, clockTo: 8 }, { attrs: { maculaOn: true } })]);
+  chart('rv-rd-8-4', 'RD from 8 to 4 (the long way through 12), macula on', 'OD', [F('OD', 'rd', { clockFrom: 8, clockTo: 4 }, { attrs: { maculaOn: true } })]);
+  chart('rv-rd-full', 'RD full (360), macula status not said', 'OS', [F('OS', 'rd', { full: true })]);
+  chart('rv-rd-off', 'RD 7 to 11, macula off (reaches the fovea)', 'OD', [F('OD', 'rd', { clockFrom: 7, clockTo: 11 }, { attrs: { maculaOn: false } })]);
+  chart('rv-rd-on', 'RD 7 to 11, macula on (stops short of the fovea)', 'OD', [F('OD', 'rd', { clockFrom: 7, clockTo: 11 }, { attrs: { maculaOn: true } })]);
+  chart('rv-rd-plain', 'RD 1 to 3, nothing else said (default zone, assumed cue)', 'OS', [F('OS', 'rd', { clockFrom: 1, clockTo: 3 })]);
+  chart('rv-trd', 'TRD 10 to 12 along the arcade (a local band, not to the ora); TRD at 3, no extent', 'OD', [
+    F('OD', 'trd', { clockFrom: 10, clockTo: 12, zone: 'arcades' }),
+    F('OD', 'trd', { clock: 3 }),
+  ]);
+  chart('rv-crowd', 'Crowded superotemporal quadrant: 9 lesions between 10 and 11:30', 'OD', [
+    F('OD', 'horseshoe_tear', { clock: 10, zone: 'ant_equator' }),
+    F('OD', 'atrophic_hole', { clock: 10.3, zone: 'ant_equator' }),
+    F('OD', 'atrophic_hole', { clock: 10.6, zone: 'equator' }),
+    F('OD', 'operculated_hole', { clock: 11, zone: 'ant_equator' }),
+    F('OD', 'lattice', { clockFrom: 10, clockTo: 11.5, zone: 'ant_equator' }),
+    F('OD', 'retinal_tuft', { clock: 11.3, zone: 'periphery' }),
+    F('OD', 'cws', { clock: 10.5, zone: 'arcades' }),
+    F('OD', 'dot_blot', { clock: 11, zone: 'mid_periphery' }),
+    F('OD', 'pigment', { clock: 10.2, zone: 'mid_periphery' }),
+    F('OD', 'laser_scars', { clockFrom: 9.8, clockTo: 11.7, zone: 'ora' }),
+  ]);
+  chart('rv-count', 'Spoken counts: blot haemorrhages "a few" at 1 and "numerous" at 4; microaneurysms "a few" at 8 and "numerous" at 10; exudates "several" at 6', 'OD', [
+    F('OD', 'dot_blot', { clock: 1, zone: 'mid_periphery' }, { attrs: { count: 'a few' } }),
+    F('OD', 'dot_blot', { clock: 4, zone: 'mid_periphery' }, { attrs: { count: 'numerous' } }),
+    F('OD', 'microaneurysms', { clock: 8, zone: 'arcades' }, { attrs: { count: 'few' } }),
+    F('OD', 'microaneurysms', { clock: 10, zone: 'arcades' }, { attrs: { count: 'numerous' } }),
+    F('OD', 'exudates', { clock: 6, zone: 'arcades' }, { attrs: { count: 'several' } }),
+  ]);
+  chart('rv-cues', 'Cues: sealed hole at 2; resolved naevus at 4; selected tear at 8; srf on the tear at 10; hole at 12 with no zone (assumed)', 'OS', [
+    F('OS', 'atrophic_hole', { clock: 2, zone: 'ant_equator' }, { attrs: { status: 'sealed' } }),
+    F('OS', 'nevus', { clock: 4, zone: 'mid_periphery' }, { attrs: { status: 'resolved' } }),
+    F('OS', 'horseshoe_tear', { clock: 8, zone: 'ant_equator' }, { id: 'rv-sel' }),
+    F('OS', 'horseshoe_tear', { clock: 10, zone: 'ant_equator' }, { attrs: { srf: true } }),
+    F('OS', 'atrophic_hole', { clock: 12 }),
+  ], { selectedId: 'rv-sel' });
+  chart('rv-dense', 'Severity: trace vitreous haemorrhage at 2, dense vitreous haemorrhage at 6 (unstated in gallery 3); trace floaters at 10, dense asteroid at 8; pigmented lattice 12 to 1:30 beside plain lattice 4 to 5', 'OS', [
+    F('OS', 'lattice', { clockFrom: 12, clockTo: 1.5, zone: 'ant_equator' }, { attrs: { pigmented: true } }),
+    F('OS', 'lattice', { clockFrom: 4, clockTo: 5, zone: 'ant_equator' }),
+    F('OS', 'vitreous_heme', { clock: 2, zone: 'mid_periphery' }, { attrs: { severity: 'trace' } }),
+    F('OS', 'vitreous_heme', { clock: 6, zone: 'mid_periphery' }, { attrs: { severity: 'dense' } }),
+    F('OS', 'floaters', { clock: 10, zone: 'mid_periphery' }, { attrs: { severity: 'trace' } }),
+    F('OS', 'asteroid', { clock: 8, zone: 'equator' }, { size: { w: 3, h: null, unit: 'DD' }, attrs: { severity: 'dense' } }),
+  ]);
+
+  /* ── Gallery: every fundus lesion type, numbered ─────────────────────── */
+  var gallery = [
+    ['gal-breaks', 'Gallery 1: breaks and detachment', 'OD', [
+      ['horseshoe_tear', { clock: 1, zone: 'ant_equator' }],
+      ['operculated_hole', { clock: 3, zone: 'ant_equator' }],
+      ['atrophic_hole', { clock: 4.5, zone: 'ant_equator' }],
+      ['giant_tear', { clockFrom: 9, clockTo: 12, zone: 'ant_equator' }],
+      ['dialysis', { clockFrom: 7, clockTo: 8.5, zone: 'ora' }],
+      ['srf', { clock: 2, zone: 'equator' }],
+      ['rd', { clockFrom: 5, clockTo: 7 }, { attrs: { maculaOn: true } }],
+      ['demarcation_line', { clockFrom: 4.7, clockTo: 7.3, zone: 'mid_periphery' }],
+    ]],
+    ['gal-degen', 'Gallery 2: peripheral degenerations', 'OS', [
+      ['lattice', { clockFrom: 12, clockTo: 2, zone: 'ant_equator' }],
+      ['snail_track', { clockFrom: 3, clockTo: 5, zone: 'ant_equator' }],
+      ['wwop', { clockFrom: 5.5, clockTo: 7.5, zone: 'periphery' }],
+      ['cobblestone', { clockFrom: 9.6, clockTo: 11.4, zone: 'periphery' }],
+      ['retinal_tuft', { clock: 2.5, zone: 'periphery' }],
+      ['retinoschisis', { clockFrom: 8, clockTo: 9.2, zone: 'equator' }],
+      ['buckle', { clockFrom: 4.5, clockTo: 6.5, zone: 'equator' }],
+    ]],
+    ['gal-heme', 'Gallery 3: haemorrhage, exudate, vessels', 'OD', [
+      ['dot_blot', { clock: 1, zone: 'mid_periphery' }],
+      ['flame', { clock: 2.2, zone: 'arcades' }],
+      ['preretinal_heme', { clock: 6, zone: 'arcades' }],
+      ['subretinal_heme', { clock: 9, zone: 'mid_periphery' }],
+      ['microaneurysms', { clock: 11, zone: 'posterior_pole' }],
+      ['exudates', { clock: 7.5, zone: 'posterior_pole' }],
+      ['cws', { clock: 12, zone: 'arcades' }],
+      ['nve', { clock: 4.5, zone: 'mid_periphery' }],
+      ['nvd', {}],
+      ['vitreous_heme', { clock: 6, zone: 'equator' }],
+    ]],
+    ['gal-scars', 'Gallery 4: scars, pigment, tumours', 'OS', [
+      ['laser_scars', { clockFrom: 1, clockTo: 2.5, zone: 'ant_equator' }],
+      ['cryo_scar', { clock: 4, zone: 'ant_equator' }],
+      ['cr_scar', { clock: 5.5, zone: 'mid_periphery' }],
+      ['pigment', { clock: 7.5, zone: 'mid_periphery' }],
+      ['chrpe', { clock: 9.5, zone: 'mid_periphery' }],
+      ['nevus', { clock: 11.3, zone: 'mid_periphery' }],
+      ['melanoma', { clock: 2.7, zone: 'mid_periphery' }],
+      ['ga', {}],
+    ]],
+    ['gal-macula', 'Gallery 5: macula and vitreous', 'OD', [
+      ['erm', {}],
+      ['pvd', {}],
+      ['vitreous_pigment', {}],
+      ['asteroid', { clock: 6, zone: 'mid_periphery' }],
+      ['floaters', { clock: 9, zone: 'mid_periphery' }],
+      ['drusen', { clock: 3, zone: 'mid_periphery' }],
+      ['cnv', { clock: 1, zone: 'mid_periphery' }],
+    ]],
+    ['gal-macula2', 'Gallery 6: macular hole and oedema, PRP, tamponade', 'OS', [
+      ['prp', {}],
+      ['macular_hole', {}],
+      ['macular_edema', {}],
+      ['oil', {}],
+    ]],
+    ['gal-gas', 'Gallery 7: gas and tractional detachment', 'OD', [
+      ['gas', {}, { attrs: { percent: 40 } }],
+      ['trd', { clockFrom: 4, clockTo: 6, zone: 'arcades' }],
+    ]],
+  ];
+  var shown = {};
+  gallery.forEach(function (g) {
+    var fs = g[3].map(function (row) { shown[row[0]] = true; return F(g[2], row[0], row[1], row[2]); });
+    chart(g[0], g[1], g[2], fs, { legend: true });
+  });
+  // Anything the catalogue gains later still shows up, at its default place.
+  var missing = Object.keys(CH.lesions).filter(function (k) { return CH.lesions[k].chart === 'fundus' && !shown[k]; });
+  for (var i = 0; i < missing.length; i += 6) {
+    chart('gal-new-' + (i / 6 + 1), 'Gallery: types not yet placed by hand', 'OD',
+      missing.slice(i, i + 6).map(function (k, j) { return F('OD', k, { clock: 1 + j * 2 }); }), { legend: true });
+  }
+
+  /* Every type at its catalogue default, with only a clock said, to exercise the "assumed" cue. */
+  chart('defaults-od', 'Robustness: no size, no attrs, no zone, OD', 'OD', [
+    'horseshoe_tear', 'lattice', 'cobblestone', 'cryo_scar', 'melanoma', 'laser_scars',
+  ].map(function (k, j) { var f = F('OD', k, { clock: 1 + j * 2 }); delete f.size; delete f.attrs; return f; }), { legend: true });
+
+  /* ── Render ──────────────────────────────────────────────────────────── */
+  var grid = document.getElementById('grid');
+  var errors = document.getElementById('errors');
+  var only = qs.get('only');
+  var cell = qs.get('cell');
+  if (only) grid.style.setProperty('--cell', (qs.get('size') || 860) + 'px');
+  else if (cell) grid.style.setProperty('--cell', cell + 'px');
+  if (qs.get('dark')) document.body.className = 'dark';
+  var showKey = qs.get('key') !== '0';
+  var NS = 'http://www.w3.org/2000/svg';
+
+  charts.forEach(function (c) {
+    if (only && only.split(',').indexOf(c.key) < 0) return;
+    var fig = document.createElement('figure');
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', qs.get('zoom') ? qs.get('zoom').split(',').join(' ') : CH.fundus.VIEWBOX);
+    svg.setAttribute('role', 'img');
+    var markup = '';
+    try {
+      markup = CH.fundus.svg({ eye: c.eye, findings: c.findings, exam: c.exam, selectedId: c.selectedId || null, labels: c.labels });
+    } catch (e) {
+      errors.textContent += c.key + ': ' + (e && e.stack || e) + '\n';
+    }
+    var bad = /NaN|undefined|null|Infinity/.exec(markup);
+    if (bad) errors.textContent += c.key + ': output contains "' + bad[0] + '"\n';
+    svg.innerHTML = markup;
+    fig.appendChild(svg);
+    var cap = document.createElement('figcaption');
+    cap.innerHTML = '<a href="?only=' + c.key + '"><b>' + c.key + '</b></a> ' + c.title;
+    fig.appendChild(cap);
+    if (c.legend && showKey) {
+      var mine = c.findings.filter(function (f) { return f.eye === c.eye; });
+      var ol = document.createElement('ol');
+      ol.className = 'key';
+      mine.forEach(function (f, i) {
+        var li = document.createElement('li');
+        var def = CH.lesions[f.type] || {};
+        li.textContent = (i + 1) + '. ' + (def.label || f.type) + ' [' + (def.glyph || '?') + ']';
+        if (!svg.querySelector('[data-id="' + f.id + '"]')) li.className = 'off';
+        ol.appendChild(li);
+      });
+      fig.appendChild(ol);
+    }
+    grid.appendChild(fig);
+  });
+  document.title = 'fundus harness: ' + grid.children.length + ' charts' + (errors.textContent ? ' (ERRORS)' : '');
+})();
+</script>
+</body>
+</html>

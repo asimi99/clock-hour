@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clock Hour — anterior chart harness</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light; }
+  body { margin: 14px; background: #e7e5e4; color: #1c1917; font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body.dark { background: #1c1917; color: #e7e5e4; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  h2 { font-size: 13px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
+  nav { font-size: 12px; margin-bottom: 6px; }
+  nav a { color: inherit; margin-right: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 14px; }
+  figure { margin: 0; min-width: 0; }
+  figcaption { font-weight: 600; font-size: 12px; margin: 0 0 4px; }
+  figcaption small { font-weight: 400; opacity: .75; }
+  svg.chart { width: 100%; height: auto; display: block; border-radius: 10px; }
+  ol.legend { margin: 5px 0 0; padding: 0; list-style: none; font-size: 11px; columns: 2; column-gap: 12px; }
+  ol.legend li { break-inside: avoid; }
+  ol.legend b { display: inline-block; min-width: 1.5em; }
+  ol.legend .off { opacity: .55; }
+  .err { color: #cf2a27; font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>Anterior-segment chart — render harness</h1>
+<nav>
+  <a href="?view=all">all</a><a href="?view=cases">cases</a><a href="?view=gallery">gallery</a>
+  <a href="?view=each">each type</a><a href="?view=states">states</a><a href="?view=all&dark=1">dark page</a>
+  <span id="status"></span>
+</nav>
+<div id="root"></div>
+
+<script src="../js/catalog.js"></script>
+<script src="../js/anterior.js"></script>
+<script>
+(function () {
+  'use strict';
+  var CH = window.CH;
+  var q = new URLSearchParams(location.search);
+  var view = q.get('view') || 'all';
+  var only = q.get('only');
+  if (q.get('dark')) document.body.className = 'dark';
+  var root = document.getElementById('root');
+  var problems = 0, charts = 0;
+
+  var seq = 0;
+  /** A finding as the store would hold it. */
+  function F(eye, type, loc, extra) {
+    seq += 1;
+    return Object.assign({ id: 'h' + seq, eye: eye, chart: 'anterior', type: type, loc: loc || {}, size: null, attrs: {}, note: '', text: '', assumed: [] }, extra || {});
+  }
+  function mm(w, h) { return { w: w, h: h == null ? null : h, unit: 'mm' }; }
+  function exam(patch) {
+    var e = CH.schema.emptyEye();
+    Object.keys(patch || {}).forEach(function (k) { CH.schema.set(e, k, patch[k]); });
+    return e;
+  }
+
+  var section = null;
+  function group(title, cols) {
+    var h = document.createElement('h2'); h.textContent = title; root.appendChild(h);
+    section = document.createElement('div'); section.className = 'grid';
+    if (cols) section.style.setProperty('--cols', cols);
+    root.appendChild(section);
+  }
+  /** Draw one chart with a numbered legend underneath. */
+  function chart(key, title, eye, findings, o) {
+    o = o || {};
+    if (only && only !== key) return;
+    var fig = document.createElement('figure');
+    fig.id = key;
+    var cap = document.createElement('figcaption');
+    cap.innerHTML = title + ' <small>' + eye + '</small>';
+    fig.appendChild(cap);
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', o.viewBox || CH.anterior.VIEWBOX);
+    svg.setAttribute('class', 'chart');
+    var markup = '';
+    try {
+      markup = CH.anterior.svg({ eye: eye, findings: findings, exam: o.exam, selectedId: o.selectedId || null, labels: o.labels });
+    } catch (e) {
+      problems += 1;
+      cap.innerHTML += ' <span class="err">threw: ' + String(e && e.message) + '</span>';
+    }
+    if (/NaN|undefined|null/.test(markup)) { problems += 1; cap.innerHTML += ' <span class="err">bad token in output</span>'; }
+    svg.innerHTML = markup;
+    fig.appendChild(svg);
+    charts += 1;
+    if (o.legend !== false) {
+      var mine = findings.filter(function (f) { return f.eye === eye && f.chart === 'anterior'; });
+      if (mine.length) {
+        var ol = document.createElement('ol'); ol.className = 'legend';
+        mine.forEach(function (f, i) {
+          var def = CH.lesions[f.type] || {};
+          var li = document.createElement('li');
+          var drawn = f.id == null ? true : svg.querySelector('g.ch-f[data-id="' + f.id + '"]');
+          if (!drawn) li.className = 'off';
+          var where = f.loc && f.loc.clock != null ? ' @' + CH.geo.fmtClock(f.loc.clock) : '';
+          var st = f.attrs && f.attrs.status ? ' [' + f.attrs.status + ']' : '';
+          var lab = o.labels && o.labels[f.id] != null ? o.labels[f.id] : (i + 1);
+          li.innerHTML = '<b>' + lab + '</b>' + (def.label || f.type) + where + st + (drawn ? '' : ' (not drawn)');
+          ol.appendChild(li);
+        });
+        fig.appendChild(ol);
+      }
+    }
+    section.appendChild(fig);
+  }
+  var show = function (v) { return view === 'all' || view === v || !!only; };
+
+  /* ── Cases ───────────────────────────────────────────────────────────── */
+  if (show('cases')) {
+    group('Base chart', only ? 1 : 3);
+    chart('empty-od', 'Empty', 'OD', []);
+    chart('empty-os', 'Empty', 'OS', []);
+    chart('empty-dilated', 'Empty, dilated 7 mm pupil', 'OD', [], { exam: exam({ 'pupil.size': '7 mm' }) });
+
+    group('Cases', only ? 1 : 3);
+    chart('ulcer', 'Corneal ulcer: infiltrate 5 o’clock paracentral with overlying defect, 1 mm hypopyon, diffuse injection', 'OD', [
+      F('OD', 'injection', { full: true }),
+      F('OD', 'infiltrate', { clock: 5, zone: 'paracentral' }, { size: mm(2.5) }),
+      F('OD', 'epi_defect', { clock: 5, zone: 'paracentral' }, { size: mm(1.5) }),
+      F('OD', 'hypopyon', {}, { size: mm(1) }),
+    ]);
+    chart('trauma', 'Trauma: laceration, 2 mm hyphaema, foreign body with rust ring, subconjunctival haemorrhage temporally', 'OS', [
+      F('OS', 'laceration', { clock: 1.5, zone: 'midperipheral' }, { size: mm(4) }),
+      F('OS', 'hyphema', {}, { size: mm(2) }),
+      F('OS', 'foreign_body', { clock: 8, zone: 'paracentral' }),
+      F('OS', 'rust_ring', { clock: 8, zone: 'paracentral' }),
+      F('OS', 'sch', { clock: CH.geo.quadrantClock('OS', 'temporal'), quadrant: 'temporal' }),
+    ]);
+    chart('postop', 'Post-surgical: IOL, PI at 12, bleb, sutures at 10, 12 and 2', 'OD', [
+      F('OD', 'iol', {}),
+      F('OD', 'pi', { clock: 12 }),
+      F('OD', 'bleb', {}),
+      F('OD', 'sutures', { clock: 10 }),
+      F('OD', 'sutures', { clock: 12 }),
+      F('OD', 'sutures', { clock: 2 }),
+    ]);
+    chart('pterygium-od', 'Pterygium, no location said (nasal by default)', 'OD', [F('OD', 'pterygium', {})]);
+    chart('pterygium-os', 'Pterygium, no location said (nasal by default)', 'OS', [F('OS', 'pterygium', {})]);
+    chart('pterygium-big', 'Pterygium 4 mm nasal + pinguecula temporal', 'OS', [
+      F('OS', 'pterygium', { clock: 9, quadrant: 'nasal' }, { size: mm(4) }),
+      F('OS', 'pinguecula', { clock: 3, quadrant: 'temporal' }),
+    ]);
+  }
+
+  /* ── Gallery: every anterior lesion type, numbered ───────────────────── */
+  var galleries = {
+    'gallery-cornea-1': ['Cornea: staining, infiltrates, scars', 'OD', [
+      ['epi_defect', { zone: 'central' }],
+      ['pee', {}],
+      ['dendrite', { clock: 10.5, zone: 'midperipheral' }],
+      ['infiltrate', { clock: 2, zone: 'midperipheral' }],
+      ['ulcer', { clock: 4, zone: 'midperipheral' }],
+      ['corneal_scar', { clock: 8, zone: 'midperipheral' }],
+      ['foreign_body', { clock: 12, zone: 'midperipheral' }],
+      ['rust_ring', { clock: 9, zone: 'paracentral' }],
+    ]],
+    'gallery-cornea-2': ['Cornea: oedema, endothelium, vessels, wounds', 'OD', [
+      ['corneal_edema', { zone: 'central' }],
+      ['folds', { zone: 'central' }],
+      ['kp', {}],
+      ['corneal_nv', { clock: 12 }],
+      ['laceration', { clock: 9, zone: 'midperipheral' }],
+      ['sutures', { clockFrom: 2, clockTo: 5 }],
+      ['guttae', { clock: 3, zone: 'paracentral' }, { size: { w: 2, h: null, unit: 'mm' } }],
+    ]],
+    'gallery-cornea-3': ['Cornea: arcus and band keratopathy', 'OS', [
+      ['arcus', { full: true }],
+      ['band_k', {}],
+    ]],
+    'gallery-graft': ['Corneal graft with vessels reaching the junction inferiorly', 'OD', [
+      ['graft', {}],
+      ['corneal_nv', { clockFrom: 5, clockTo: 7 }],
+    ]],
+    'gallery-conj': ['Conjunctiva and sclera', 'OD', [
+      ['pterygium', {}],
+      ['pinguecula', { clock: 9, quadrant: 'temporal' }],
+      ['sch', { clock: 7 }],
+      ['injection', { clockFrom: 4, clockTo: 5.3 }],
+      ['conj_nevus', { clock: 1.2 }],
+      ['conj_cyst', { clock: 2.1, r: 9.4 }],
+      ['bleb', {}],
+      ['tube', {}],
+    ]],
+    'gallery-ac-iris': ['Anterior chamber and iris', 'OS', [
+      ['hyphema', {}],
+      ['pi', {}],
+      ['synechiae', { clock: 5 }],
+      ['rubeosis', { clockFrom: 9, clockTo: 1 }],
+      ['iris_nevus', { clock: 3.5 }],
+      ['tid', { clockFrom: 7, clockTo: 10 }],
+    ]],
+    'gallery-lens': ['Chamber and lens (5 mm pupil)', 'OD', [
+      ['hypopyon', {}],
+      ['iol', {}],
+      ['pco', {}],
+    ]],
+    'gallery-cataract': ['White cataract (5 mm pupil)', 'OS', [
+      ['cataract', {}],
+    ]],
+  };
+  if (show('gallery')) {
+    group('Gallery — every anterior lesion type', only ? 1 : 3);
+    var seen = {};
+    Object.keys(galleries).forEach(function (key) {
+      var gset = galleries[key], eye = gset[1];
+      var fs = gset[2].map(function (row) { seen[row[0]] = true; return F(eye, row[0], row[1], row[2]); });
+      var big = key === 'gallery-lens' || key === 'gallery-cataract';
+      chart(key, gset[0], eye, fs, { exam: big ? exam({ 'pupil.size': '5 mm' }) : undefined });
+    });
+    var missing = Object.keys(CH.lesions).filter(function (k) { return CH.lesions[k].chart === 'anterior' && !seen[k]; });
+    if (missing.length) {
+      problems += 1;
+      var p = document.createElement('p'); p.className = 'err'; p.textContent = 'Gallery is missing: ' + missing.join(', ');
+      root.appendChild(p);
+    }
+  }
+
+  /* ── Each type alone at its default place ────────────────────────────── */
+  if (view === 'each') {
+    group('Each type alone, nothing said about location or size', parseInt(q.get('cols') || '5', 10));
+    var from = parseInt(q.get('from') || '0', 10), count = parseInt(q.get('count') || '999', 10);
+    Object.keys(CH.lesions).filter(function (k) { return CH.lesions[k].chart === 'anterior'; }).slice(from, from + count).forEach(function (k) {
+      var def = CH.lesions[k];
+      var f = F('OD', k, {});
+      if (CH.geo.resolveAnterior(f).placed === false) f.loc = { clock: 4 };
+      chart('each-' + k, def.label + ' <small>' + def.glyph + '</small>', 'OD', [f], { legend: false, viewBox: q.get('zoom') ? '95 40 250 250' : null });
+    });
+  }
+
+  /* ── States: status, selection, assumed cue, labels, lens, fallback ──── */
+  if (show('states')) {
+    group('States', only ? 1 : 3);
+    var s1 = [
+      F('OD', 'infiltrate', { clock: 10, zone: 'midperipheral' }, { attrs: { status: 'sealed' } }),
+      F('OD', 'epi_defect', { clock: 2, zone: 'midperipheral' }, { attrs: { status: 'resolved' } }),
+      F('OD', 'corneal_scar', { clock: 6, zone: 'midperipheral' }),
+      F('OD', 'sch', { clock: 9 }, { attrs: { status: 'resolved' } }),
+      F('OD', 'corneal_nv', { clock: 12 }, { attrs: { status: 'sealed' } }),
+      F('OD', 'infiltrate', { zone: 'paracentral' }),
+    ];
+    chart('status', 'sealed (1, 5) · resolved (2, 4) · selected (3) · unplaced (6)', 'OD', s1, { selectedId: s1[2].id });
+
+    var s2 = [
+      F('OS', 'foreign_body', { clock: 4, zone: 'paracentral' }),
+      F('OS', 'sch', { clock: 3 }),
+      F('OS', 'hyphema', {}, { size: mm(1.5) }),
+      F('OS', 'pinguecula', {}),
+      F('OS', 'ulcer', { clock: 11 }),
+      F('OS', 'epi_defect', {}),
+    ];
+    var labs = {}; s2.forEach(function (f, i) { labs[f.id] = ['A', 'B', 'C', '12', '3a', 'D'][i]; });
+    chart('assumed', 'Assumed-location cue (4 clock, 5 zone, 6 centre said by default) and custom labels', 'OS', s2, { selectedId: s2[1].id, labels: labs });
+
+    var odd = [
+      { id: 'x1', eye: 'OD', chart: 'anterior', type: 'not_a_lesion', loc: { clock: 2, r: 3 } },
+      { id: 'x2', eye: 'OD', chart: 'anterior', type: 'tube', loc: { clock: 10.5 }, size: null, attrs: null },
+      { eye: 'OD', chart: 'anterior', type: 'conj_cyst', loc: { clock: 6, r: 12.5 } },
+      { id: 'x4', eye: 'OD', chart: 'anterior', type: 'conj_nevus', loc: { clock: 3, r: 12.5 }, size: { w: 3, unit: 'mm' } },
+      { id: 'x5', eye: 'OD', chart: 'anterior', type: 'sch', loc: { full: true } },
+    ];
+    chart('odd', 'Unknown type falls back to a labelled outline; edge-of-paper lesions; 360° SCH', 'OD', odd);
+
+    chart('counts', 'Spoken counts: single suture at 3, a few sutures 10 to 2, numerous KP, a few guttae', 'OD', [
+      F('OD', 'sutures', { clock: 3 }, { attrs: { count: 'single' } }),
+      F('OD', 'sutures', { clockFrom: 10, clockTo: 2 }, { attrs: { count: 'few' } }),
+      F('OD', 'kp', {}, { attrs: { count: 'numerous' } }),
+      F('OD', 'guttae', { clock: 9, zone: 'paracentral' }, { size: mm(2), attrs: { count: 'few' } }),
+    ]);
+    chart('lens-ns', 'Lens from the exam: NS 3+, 6 mm pupil', 'OD', [], { exam: exam({ 'pupil.size': '6 mm', 'sle.ns': '3+' }) });
+    chart('lens-cortical', 'Lens from the exam: cortical 2+, PSC 1+, 6 mm pupil', 'OS', [], { exam: exam({ 'pupil.size': '6', 'sle.cortical': '2+', 'sle.psc': '1+' }) });
+    chart('lens-small', 'NS 1+, 2 mm pupil with 360° synechiae and rubeosis', 'OD', [
+      F('OD', 'synechiae', { full: true }),
+      F('OD', 'rubeosis', { full: true }),
+      F('OD', 'kp', {}),
+    ], { exam: exam({ 'pupil.size': '2mm', 'sle.ns': '1+' }) });
+    chart('busy', 'Busy eye: graft with oedema, folds, KP, hypopyon, injection, tube', 'OS', [
+      F('OS', 'graft', {}),
+      F('OS', 'corneal_edema', {}),
+      F('OS', 'folds', {}),
+      F('OS', 'kp', {}),
+      F('OS', 'hypopyon', {}, { size: mm(1.5) }),
+      F('OS', 'injection', { full: true }),
+      F('OS', 'tube', {}),
+      F('OS', 'iol', {}),
+    ], { exam: exam({ 'pupil.size': '4 mm' }) });
+    var lv = [
+      F('OD', 'hyphema', {}, { size: mm(6), attrs: { status: 'resolved' } }),
+      F('OD', 'pterygium', {}, { attrs: { status: 'sealed' } }),
+      F('OD', 'tube', {}),
+      F('OD', 'band_k', {}),
+    ];
+    chart('poly-states', 'Outlines of shaped lesions: 6 mm hyphaema resolved, pterygium sealed, tube selected, band', 'OD', lv, { selectedId: lv[2].id });
+    chart('total-level', 'Total hyphaema, 12 mm', 'OS', [
+      F('OS', 'hyphema', {}, { size: mm(12) }),
+      F('OS', 'injection', { clockFrom: 1, clockTo: 5 }),
+    ]);
+  }
+
+  /* ── Review: the clinical checks, one chart each ─────────────────────── */
+  if (view === 'review' || (only && /^rv-/.test(only))) {
+    var QW = { superior: 'S', inferior: 'I', nasal: 'N', temporal: 'T', superotemporal: 'ST', superonasal: 'SN', inferotemporal: 'IT', inferonasal: 'IN' };
+    var hoursOf = function (eye) {
+      var fs = [], labs = {};
+      for (var h = 1; h <= 12; h++) { var f = F(eye, 'foreign_body', { clock: h, zone: 'peripheral' }); labs[f.id] = String(h); fs.push(f); }
+      return { fs: fs, labs: labs };
+    };
+    var quadsOf = function (eye) {
+      var fs = [], labs = {};
+      Object.keys(QW).forEach(function (qw) {
+        var f = F(eye, 'foreign_body', { clock: CH.geo.quadrantClock(eye, qw), zone: 'peripheral', quadrant: qw });
+        labs[f.id] = QW[qw]; fs.push(f);
+      });
+      return { fs: fs, labs: labs };
+    };
+    group('Review 1–2: laterality, clock positions, scale', only ? 1 : 3);
+    var a = hoursOf('OD'); chart('rv-clock-od', 'Foreign body at every clock hour, peripheral cornea', 'OD', a.fs, { labels: a.labs, legend: false });
+    a = hoursOf('OS'); chart('rv-clock-os', 'Foreign body at every clock hour, peripheral cornea', 'OS', a.fs, { labels: a.labs, legend: false });
+    a = quadsOf('OD'); chart('rv-quad-od', 'Quadrant words (N must be on the right)', 'OD', a.fs, { labels: a.labs, legend: false });
+    a = quadsOf('OS'); chart('rv-quad-os', 'Quadrant words (N must be on the left)', 'OS', a.fs, { labels: a.labs, legend: false });
+    chart('rv-scale', '2 mm defect central (a sixth of the cornea); infiltrate 2 mm from the limbus at 3; naevus 2 mm from the limbus at 9 (conj: outside)', 'OD', [
+      F('OD', 'epi_defect', { zone: 'central' }, { size: mm(2) }),
+      F('OD', 'infiltrate', { clock: 3, ref: { landmark: 'limbus', dist: 2, unit: 'mm', dir: null } }, { size: mm(1) }),
+      F('OD', 'conj_nevus', { clock: 9, ref: { landmark: 'limbus', dist: 2, unit: 'mm', dir: null } }, { size: mm(1) }),
+      F('OD', 'foreign_body', { clock: 6, ref: { landmark: 'limbus', dist: 1, unit: 'mm', dir: 'inside' } }),
+      F('OD', 'laceration', { clock: 12, ref: { landmark: 'limbus', dist: 3, unit: 'mm', dir: 'outside' } }, { size: mm(4) }),
+    ]);
+    chart('rv-conj', 'Conjunctival lesions sit outside the limbus', 'OS', [
+      F('OS', 'pinguecula', {}),
+      F('OS', 'pinguecula', { clock: 3, quadrant: 'temporal' }),
+      F('OS', 'conj_nevus', { clock: 1.5 }),
+      F('OS', 'conj_cyst', { clock: 4.5 }),
+      F('OS', 'bleb', {}),
+      F('OS', 'sch', { clock: 7 }),
+      F('OS', 'injection', { clockFrom: 9.5, clockTo: 11 }),
+    ]);
+
+    group('Review 4: levels', only ? 1 : 3);
+    chart('rv-level-2-1', 'Hyphaema 2 mm with hypopyon 1 mm', 'OD', [F('OD', 'hyphema', {}, { size: mm(2) }), F('OD', 'hypopyon', {}, { size: mm(1) })]);
+    chart('rv-level-tie', 'Hyphaema and hypopyon, both 1 mm (nothing said)', 'OD', [F('OD', 'hyphema', {}), F('OD', 'hypopyon', {})]);
+    chart('rv-level-1-3', 'Hypopyon 3 mm with hyphaema 1 mm, selected', 'OS', (a = [F('OS', 'hypopyon', {}, { size: mm(3) }), F('OS', 'hyphema', {}, { size: mm(1) })]), { selectedId: a[1].id });
+    chart('rv-level-half', 'Hyphaema 5.75 mm (half chamber), 5 mm pupil', 'OD', [F('OD', 'hyphema', {}, { size: mm(5.75) })], { exam: exam({ 'pupil.size': '5' }) });
+    chart('rv-level-tiny', 'Hypopyon 0.3 mm', 'OD', [F('OD', 'hypopyon', {}, { size: mm(0.3) })]);
+    chart('rv-level-8', 'Hyphaema 8 mm with hypopyon 8 mm (mixed: striped)', 'OS', [F('OS', 'hyphema', {}, { size: mm(8) }), F('OS', 'hypopyon', {}, { size: mm(8) })]);
+    chart('rv-level-near', 'Hypopyon 2 mm with hyphaema 1.6 mm (mixed: striped)', 'OD', [F('OD', 'hypopyon', {}, { size: mm(2) }), F('OD', 'hyphema', {}, { size: mm(1.6) })]);
+    chart('rv-level-res', 'Resolved hyphaema 1 mm with hypopyon 1 mm (faded stripes)', 'OS', [F('OS', 'hyphema', {}, { size: mm(1), attrs: { status: 'resolved' } }), F('OS', 'hypopyon', {}, { size: mm(1) })]);
+
+    group('Review 5: arcs', only ? 1 : 3);
+    chart('rv-pannus', 'Pannus from 10 to 2', 'OD', [F('OD', 'corneal_nv', { clockFrom: 10, clockTo: 2 })]);
+    chart('rv-injection', 'Injection 360', 'OS', [F('OS', 'injection', { full: true })]);
+    chart('rv-pannus-full', 'Pannus 360, 2 mm; arcus 360', 'OD', [F('OD', 'corneal_nv', { full: true }, { size: { w: 12, h: 2, unit: 'ch' } }), F('OD', 'arcus', { full: true })]);
+    [2, 4, 7].forEach(function (d) {
+      chart('rv-syn-' + d, 'Synechiae 3 to 6 and rubeosis 9 to 12, ' + d + ' mm pupil', 'OD', [
+        F('OD', 'synechiae', { clockFrom: 3, clockTo: 6 }), F('OD', 'rubeosis', { clockFrom: 9, clockTo: 12 }),
+      ], { exam: exam({ 'pupil.size': d + ' mm' }) });
+    });
+    chart('rv-tid', 'TID 360, sutures 360, 3 mm pupil', 'OS', [F('OS', 'tid', { full: true }), F('OS', 'sutures', { full: true })]);
+    chart('rv-sch', 'SCH nasal 3 clock hours; SCH superior from 11 to 1', 'OD', [F('OD', 'sch', { clock: 3 }), F('OD', 'sch', { clockFrom: 11, clockTo: 1 })]);
+    chart('rv-arcus', 'Arcus inferior 4 to 8', 'OD', [F('OD', 'arcus', { clockFrom: 4, clockTo: 8 })]);
+    chart('rv-flush', 'Ciliary flush: injection at the limbus, 360', 'OD', [F('OD', 'injection', { full: true, zone: 'limbus' })]);
+    chart('rv-inj-far', 'Injection on the far conjunctiva only (11 mm), 360', 'OS', [F('OS', 'injection', { full: true, r: 11 })]);
+    chart('rv-graft-7', 'Graft 7 mm with sutures; graft 9.5 mm would reach 4.75 mm', 'OD', [F('OD', 'graft', {}, { size: mm(7) })]);
+    chart('rv-busy', 'Busy eye: the injection number keeps clear of the tube', 'OS', [
+      F('OS', 'graft', {}), F('OS', 'corneal_edema', {}), F('OS', 'folds', {}), F('OS', 'kp', {}),
+      F('OS', 'hypopyon', {}, { size: mm(1.5) }), F('OS', 'injection', { full: true }), F('OS', 'tube', {}), F('OS', 'iol', {}),
+    ], { exam: exam({ 'pupil.size': '4 mm' }) });
+
+    group('Review 6: pupil and lens states', only ? 1 : 4);
+    chart('rv-iol', 'IOL, default pupil', 'OD', [F('OD', 'iol', {})]);
+    chart('rv-iol-6', 'IOL, 6 mm pupil', 'OD', [F('OD', 'iol', {})], { exam: exam({ 'pupil.size': '6' }) });
+    chart('rv-iol-pco', 'IOL + PCO, 6 mm pupil', 'OS', [F('OS', 'iol', {}), F('OS', 'pco', {})], { exam: exam({ 'pupil.size': '6' }) });
+    chart('rv-pco', 'PCO, default pupil', 'OS', [F('OS', 'pco', {})]);
+    chart('rv-cat', 'White cataract, default pupil', 'OD', [F('OD', 'cataract', {})]);
+    chart('rv-ns1', 'NS 1+', 'OD', [], { exam: exam({ 'sle.ns': '1+' }) });
+    chart('rv-ns2', 'NS 2+', 'OD', [], { exam: exam({ 'sle.ns': '2+' }) });
+    chart('rv-ns4', 'NS 4+, 6 mm pupil', 'OD', [], { exam: exam({ 'sle.ns': '4+', 'pupil.size': '6' }) });
+    chart('rv-cort', 'Cortical 1+, default pupil', 'OS', [], { exam: exam({ 'sle.cortical': '1+' }) });
+    chart('rv-cort3', 'Cortical 3+, 7 mm pupil', 'OS', [], { exam: exam({ 'sle.cortical': '3+', 'pupil.size': '7' }) });
+    chart('rv-psc', 'PSC 2+, 6 mm pupil', 'OS', [], { exam: exam({ 'sle.psc': '2+', 'pupil.size': '6' }) });
+    chart('rv-mixed', 'NS 2+, cortical 2+, PSC 1+, 7 mm pupil', 'OS', [], { exam: exam({ 'sle.ns': '2+', 'sle.cortical': '2+', 'sle.psc': '1+', 'pupil.size': '7' }) });
+    chart('rv-pin', '1 mm pupil (miotic)', 'OD', [], { exam: exam({ 'pupil.size': '1 mm' }) });
+    chart('rv-9', '9 mm pupil (clamped)', 'OD', [], { exam: exam({ 'pupil.size': '9 mm' }) });
+
+    group('Review 7: status and cues on every shape kind', only ? 1 : 3);
+    ['sealed', 'resolved', 'stable'].forEach(function (st) {
+      var fs = [
+        F('OD', 'ulcer', { clock: 10, zone: 'midperipheral' }, { attrs: { status: st } }),
+        F('OD', 'foreign_body', { clock: 2, zone: 'midperipheral' }, { attrs: { status: st } }),
+        F('OD', 'hyphema', {}, { size: mm(1.5), attrs: { status: st } }),
+        F('OD', 'corneal_nv', { clockFrom: 11, clockTo: 1 }, { attrs: { status: st } }),
+        F('OD', 'pterygium', {}, { attrs: { status: st } }),
+        F('OD', 'pinguecula', { clock: 9 }, { attrs: { status: st } }),
+        F('OD', 'dendrite', { clock: 7, zone: 'midperipheral' }, { attrs: { status: st } }),
+      ];
+      chart('rv-status-' + st, 'Every lesion ' + st, 'OD', fs);
+    });
+    var sel = [F('OS', 'foreign_body', { clock: 2, zone: 'midperipheral' }), F('OS', 'injection', { full: true }), F('OS', 'hypopyon', {}), F('OS', 'sutures', { clock: 10 })];
+    sel.forEach(function (f, i) { chart('rv-sel-' + i, 'Selected: ' + CH.lesions[f.type].label, 'OS', sel, { selectedId: f.id }); });
+  }
+
+  /* ── What the resolver leaves unplaced when nothing is said about location ── */
+  if (!only) {
+    var un = Object.keys(CH.lesions).filter(function (k) {
+      return CH.lesions[k].chart === 'anterior' && CH.geo.resolveAnterior({ eye: 'OD', chart: 'anterior', type: k, loc: {} }).placed === false;
+    });
+    var note = document.createElement('p');
+    note.style.cssText = 'font-size:12px;max-width:1100px;opacity:.85;margin-top:18px';
+    note.innerHTML = '<b>Not drawn until a clock position is said</b> (CH.geo.resolveAnterior returns placed: false, so the chart shows nothing and the finding stays in the written list): ' +
+      un.map(function (k) { return CH.lesions[k].label; }).join(', ') + '.';
+    root.appendChild(note);
+  }
+
+  // a section with no chart in it (only= picked a chart elsewhere) leaves no heading behind
+  Array.prototype.slice.call(root.querySelectorAll('div.grid')).forEach(function (grid) {
+    if (grid.children.length) return;
+    if (grid.previousElementSibling && grid.previousElementSibling.tagName === 'H2') root.removeChild(grid.previousElementSibling);
+    root.removeChild(grid);
+  });
+
+  document.getElementById('status').textContent = charts + ' charts, ' + (problems ? problems + ' PROBLEM(S)' : 'no NaN/undefined/null in any output');
+  if (problems) document.getElementById('status').className = 'err';
+  document.title = (problems ? 'FAIL ' : 'OK ') + document.title;
+})();
+</script>
+</body>
+</html>

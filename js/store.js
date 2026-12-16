@@ -1,0 +1,407 @@
+/* Clock Hour — the record and everything that changes it.
+ *
+ * ingest() is the whole pipeline for one utterance:
+ *   heard text → personal corrections and macros → grammar → actions → record
+ * Every utterance is logged with what it produced, so the doctor can see
+ * exactly which words put which mark on the chart, and undo it. */
+(function (root) {
+  'use strict';
+  const CH = (root.CH = root.CH || {});
+  const schema = CH.schema;
+  const KEY = 'clockhour.v1';
+  const PROFILE_KEY = 'clockhour.profile';
+  const SETTINGS_KEY = 'clockhour.settings';
+
+  const mem = {};
+  function load(k) {
+    try { const s = root.localStorage ? root.localStorage.getItem(k) : mem[k]; return s ? JSON.parse(s) : null; } catch (e) { return null; }
+  }
+  function save(k, v) {
+    try { const s = JSON.stringify(v); if (root.localStorage) root.localStorage.setItem(k, s); else mem[k] = s; } catch (e) { /* storage unavailable: keep working in memory */ }
+  }
+  const clone = o => JSON.parse(JSON.stringify(o));
+
+  const DEFAULT_SETTINGS = { mode: 'handsfree', readBack: false, sounds: true, follow: true, examiner: '' };
+
+  const state = {
+    record: schema.emptyRecord(),
+    ctx: { eye: null, section: null, capture: null },
+    log: [],
+    prov: {},
+    previous: null,
+    injHistory: [],
+    selectedId: null,
+    lastFindingId: null,
+    demo: null,
+    stats: { utterances: 0, items: 0 },
+    undo: [],
+    redo: [],
+    profile: null,
+    settings: Object.assign({}, DEFAULT_SETTINGS),
+    seq: 0,
+    logSeq: 0,
+  };
+
+  const subs = new Set();
+  const store = (CH.store = {});
+  store.state = state;
+  store.subscribe = fn => { subs.add(fn); return () => subs.delete(fn); };
+  function emit(change) { subs.forEach(fn => { try { fn(state, change || {}); } catch (e) { if (root.console) root.console.error(e); } }); }
+
+  function persist() {
+    save(KEY, { record: state.record, ctx: state.ctx, log: state.log.slice(-200), prov: state.prov, previous: state.previous, injHistory: state.injHistory, demo: state.demo, stats: state.stats, seq: state.seq, logSeq: state.logSeq, lastFindingId: state.lastFindingId });
+  }
+  store.saveProfile = () => { save(PROFILE_KEY, state.profile); emit({ profile: true }); };
+  store.saveSettings = () => { save(SETTINGS_KEY, state.settings); emit({ settings: true }); };
+
+  /** Bring a stored record up to the current shape (new fields get their empty defaults). */
+  function upgrade(rec) {
+    const base = schema.emptyRecord();
+    const merge = (into, from) => {
+      Object.keys(from || {}).forEach(k => {
+        if (from[k] && typeof from[k] === 'object' && !Array.isArray(from[k]) && into[k] && typeof into[k] === 'object') merge(into[k], from[k]);
+        else into[k] = from[k];
+      });
+      return into;
+    };
+    return merge(base, rec);
+  }
+
+  store.init = function () {
+    state.profile = load(PROFILE_KEY) || Object.assign({ name: '' }, CH.macros.starters());
+    state.settings = Object.assign({}, DEFAULT_SETTINGS, load(SETTINGS_KEY) || {});
+    const saved = load(KEY);
+    if (saved && saved.record) {
+      state.record = upgrade(saved.record);
+      state.ctx = Object.assign({ eye: null, section: null, capture: null }, saved.ctx || {});
+      state.log = saved.log || [];
+      state.prov = saved.prov || {};
+      state.previous = saved.previous ? { date: saved.previous.date, record: upgrade(saved.previous.record) } : null;
+      state.injHistory = saved.injHistory || [];
+      state.demo = saved.demo || null;
+      state.stats = saved.stats || { utterances: 0, items: 0 };
+      state.seq = saved.seq || 0;
+      state.logSeq = saved.logSeq || 0;
+      state.lastFindingId = saved.lastFindingId || null;
+      return true;
+    }
+    return false;
+  };
+
+  /* ── Undo ───────────────────────────────────────────────────────────────── */
+  function snapshot() {
+    return JSON.stringify({ record: state.record, ctx: state.ctx, prov: state.prov, lastFindingId: state.lastFindingId, seq: state.seq });
+  }
+  function restore(s) {
+    const o = JSON.parse(s);
+    state.record = o.record; state.ctx = o.ctx; state.prov = o.prov; state.lastFindingId = o.lastFindingId; state.seq = o.seq;
+    if (state.selectedId && !state.record.findings.some(f => f.id === state.selectedId)) state.selectedId = null;
+  }
+  function pushUndo(snap) { state.undo.push(snap); if (state.undo.length > 100) state.undo.shift(); state.redo.length = 0; }
+  store.checkpoint = function () { pushUndo(snapshot()); };
+  store.undo = function () {
+    if (!state.undo.length) return false;
+    state.redo.push(snapshot());
+    restore(state.undo.pop());
+    persist(); emit({ record: true, undo: true });
+    return true;
+  };
+  store.redo = function () {
+    if (!state.redo.length) return false;
+    state.undo.push(snapshot());
+    restore(state.redo.pop());
+    persist(); emit({ record: true, undo: true });
+    return true;
+  };
+
+  /* ── Applying actions ───────────────────────────────────────────────────── */
+  const EMPTY_LOC = { clock: null, clockFrom: null, clockTo: null, full: false, zone: null, r: null, at: null, ref: null, quadrant: null };
+  const eyeLabel = eye => (eye === 'OD' ? 'Right eye' : eye === 'OS' ? 'Left eye' : eye === 'OU' ? 'Both eyes' : '');
+  const sectionLabel = { fundus: 'Posterior segment', anterior: 'Anterior segment', exam: 'Examination', history: 'History' };
+
+  function fieldLabel(path) {
+    if (CH.fields[path]) return CH.fields[path].label;
+    const m = path.match(/^(rx\.\w+)\.(\w+)$/);
+    if (m && CH.fields[m[1]]) return CH.fields[m[1]].label + ' ' + m[2];
+    return path;
+  }
+  store.fieldLabel = fieldLabel;
+
+  function sameLoc(a, b) {
+    return a.clock === b.clock && a.clockFrom === b.clockFrom && a.clockTo === b.clockTo && !!a.full === !!b.full && a.zone === b.zone && a.at === b.at && JSON.stringify(a.ref || null) === JSON.stringify(b.ref || null);
+  }
+
+  function addFinding(src, how) {
+    const def = CH.lesions[src.type];
+    if (!def || (src.eye !== 'OD' && src.eye !== 'OS')) return { kind: 'unparsed', label: src.text || src.type };
+    const f = {
+      id: null, eye: src.eye, chart: def.chart, type: src.type,
+      loc: Object.assign({}, EMPTY_LOC, src.loc || {}),
+      size: src.size ? { w: src.size.w, h: src.size.h == null ? null : src.size.h, unit: src.size.unit || (def.chart === 'fundus' ? 'DD' : 'mm') } : null,
+      attrs: Object.assign({}, src.attrs || {}),
+      note: src.note || '', text: src.text || '', how: how || 'voice',
+    };
+    if (f.loc.near) {   // "barrier laser around the tear": take the place of the latest matching finding in this eye
+      const near = f.loc.near;
+      delete f.loc.near;
+      const target = state.record.findings.slice().reverse().find(x => x.eye === f.eye && (near.types || []).indexOf(x.type) >= 0) ||
+        state.record.findings.slice().reverse().find(x => x.eye === f.eye && near.cat && (CH.lesions[x.type] || {}).cat === near.cat);
+      if (target) ['clock', 'clockFrom', 'clockTo', 'full', 'zone', 'r', 'at', 'ref', 'quadrant'].forEach(k => { f.loc[k] = target.loc[k] == null ? f.loc[k] : JSON.parse(JSON.stringify(target.loc[k])); });
+    }
+    const dup = state.record.findings.find(x => x.eye === f.eye && x.type === f.type && sameLoc(x.loc, f.loc));
+    if (dup) {
+      if (f.size) dup.size = f.size;
+      Object.assign(dup.attrs, f.attrs);
+      if (f.note && dup.note.indexOf(f.note) < 0) dup.note = (dup.note ? dup.note + ', ' : '') + f.note;
+      state.lastFindingId = dup.id;
+      return findingResult(dup, 'Updated');
+    }
+    f.id = 'f' + (++state.seq);
+    state.record.findings.push(f);
+    state.lastFindingId = f.id;
+    return findingResult(f);
+  }
+  function findingResult(f, prefix) {
+    const g = CH.geo.resolve(f, pupilRadius(f.eye));
+    return { kind: 'finding', ok: true, id: f.id, eye: f.eye, chart: f.chart, finding: clone(f), placed: g.placed, assumed: g.assumed || [], label: (prefix ? prefix + ': ' : '') + CH.summary.describe(f) };
+  }
+  function pupilRadius(eye) {
+    const s = state.record.eyes[eye] && state.record.eyes[eye].pupil.size;
+    const n = parseFloat(s);
+    return isFinite(n) && n > 0 ? Math.min(4.5, Math.max(0.5, n / 2)) : undefined;
+  }
+  store.pupilRadius = pupilRadius;
+
+  function setField(eye, path, value, mode, text, how) {
+    const fd = CH.fields[path];
+    const scopeEye = eye === 'OD' || eye === 'OS';
+    const target = scopeEye ? state.record.eyes[eye] : state.record;
+    const probe = scopeEye ? schema.emptyEye() : schema.emptyRecord();
+    if (typeof schema.get(probe, path) !== 'string') return { kind: 'unparsed', label: text || path };
+    value = String(value == null ? '' : value).trim();
+    let next = value;
+    if (mode === 'append') {
+      const cur = schema.get(target, path) || '';
+      const sep = path === 'assessment' || path === 'plan' ? '\n' : '; ';
+      next = !cur ? value : cur.toLowerCase().indexOf(value.toLowerCase()) >= 0 ? cur : cur + sep + value;
+    }
+    schema.set(target, path, next);
+    state.prov[(scopeEye ? eye : 'pt') + ':' + path] = { text: text || '', how: how || 'voice' };
+    const label = fieldLabel(path);
+    const shown = fd && fd.type === 'yesno' ? label + ': ' + value : label + ' ' + value;
+    return { kind: 'field', ok: true, eye: scopeEye ? eye : null, path, value: next, label: shown, spoken: label.toLowerCase() + ' ' + value };
+  }
+
+  function amend(patch, text) {
+    const f = state.record.findings.find(x => x.id === state.lastFindingId);
+    if (!f) return { kind: 'unparsed', label: text };
+    if (patch.loc) {
+      const loc = Object.assign({}, patch.loc);
+      // words that depend on the eye ("nasally", "superior half", "temporal to the disc") resolve against this finding's eye
+      if (loc.half) {
+        const c = CH.geo.quadrantClock(f.eye, loc.half);
+        loc.clockFrom = CH.geo.normClock(c - 3); loc.clockTo = CH.geo.normClock(c + 3); loc.quadrant = loc.half;
+      }
+      delete loc.half;
+      if (loc.quadrant && loc.clock == null && loc.clockFrom == null && !loc.full) loc.clock = CH.geo.quadrantClock(f.eye, loc.quadrant);
+      if (loc.ref && loc.ref.dirQ) { loc.ref = Object.assign({}, loc.ref, { dir: CH.geo.quadrantClock(f.eye, loc.ref.dirQ) }); delete loc.ref.dirQ; }
+      if (patch.zones) loc.zone = (f.chart === 'anterior' ? patch.zones.a : patch.zones.f) || null;
+      if (loc.clock != null) { f.loc.clockFrom = null; f.loc.clockTo = null; f.loc.full = false; }
+      if (loc.clockFrom != null || loc.full) f.loc.clock = null;
+      Object.keys(loc).forEach(k => { const v = loc[k]; if (v !== null && v !== undefined && v !== false) f.loc[k] = v; });
+      if (loc.clock != null || loc.zone || loc.ref || loc.at) f.loc.r = loc.r != null ? loc.r : null;
+      if (loc.clock != null && loc.quadrant == null) f.loc.quadrant = null;
+    }
+    if (patch.size) f.size = { w: patch.size.w, h: patch.size.h == null ? null : patch.size.h, unit: patch.size.unit };
+    if (patch.attrs) Object.assign(f.attrs, patch.attrs);
+    if (patch.note) f.note = (f.note ? f.note + ', ' : '') + patch.note;
+    return findingResult(f, 'Updated');
+  }
+
+  function update(action) {
+    const m = action.match || {};
+    const eyes = action.eye === 'OD' || action.eye === 'OS' ? [action.eye] : ['OD', 'OS'];
+    const hits = state.record.findings.filter(f => eyes.indexOf(f.eye) >= 0 && (m.cat ? (CH.lesions[f.type] || {}).cat === m.cat : (m.types || []).indexOf(f.type) >= 0));
+    if (!hits.length) return { kind: 'unparsed', label: action.text + ' (nothing on the chart to update)' };
+    hits.forEach(f => { Object.assign(f.attrs, action.set || {}); });
+    const st = action.set && action.set.status && CH.statuses[action.set.status] ? CH.statuses[action.set.status].label : 'updated';
+    const what = hits.length === 1 ? CH.lesions[hits[0].type].label + ' ' + hits[0].eye : hits.length + ' findings';
+    return { kind: 'update', ok: true, ids: hits.map(f => f.id), label: what + ' marked ' + st };
+  }
+
+  function command(action, sideEffects) {
+    const name = action.name;
+    const def = CH.commands[name];
+    if (name === 'clear_drawing') {
+      const eye = state.ctx.eye === 'OD' || state.ctx.eye === 'OS' ? state.ctx.eye : null;
+      const chart = state.ctx.section === 'anterior' ? 'anterior' : state.ctx.section === 'fundus' ? 'fundus' : null;
+      const before = state.record.findings.length;
+      state.record.findings = state.record.findings.filter(f => (eye && f.eye !== eye) || (chart && f.chart !== chart));
+      return { kind: 'command', ok: true, name, label: 'Cleared ' + (before - state.record.findings.length) + ' drawn findings' + (eye ? ' ' + eye : '') };
+    }
+    if (name === 'switch_eye') {
+      const to = state.ctx.eye === 'OD' ? 'OS' : 'OD';
+      return { kind: 'context', ok: true, switchTo: to, label: eyeLabel(to) };
+    }
+    sideEffects.push(name);
+    return { kind: 'command', ok: true, name, label: def ? def.label : name };
+  }
+
+  /**
+   * One utterance in, one log entry out.
+   * opts: { source: 'voice'|'typed'|'demo'|'macro-test', dry: boolean }
+   * dry runs parse and describe without touching the record (macro testing).
+   */
+  store.ingest = function (text, opts) {
+    opts = opts || {};
+    const heard = String(text == null ? '' : text).trim();
+    if (!heard || !CH.parser || typeof CH.parser.parse !== 'function') return null;
+    const exp = CH.macros.expand(heard, state.profile);
+    const parsed = CH.parser.parse(exp.text, state.ctx);
+    const actions = parsed.actions || [];
+
+    const entry = { id: 'u' + (++state.logSeq), heard, text: exp.text !== heard ? exp.text : '', macros: exp.used, corrected: exp.corrected, source: opts.source || 'typed', results: [], effects: [] };
+
+    const cmd = actions.find(a => a.kind === 'command' && (a.name === 'undo' || a.name === 'redo'));
+    if (cmd && !opts.dry) {
+      const ok = cmd.name === 'undo' ? store.undo() : store.redo();
+      entry.results.push({ kind: 'command', ok, name: cmd.name, label: ok ? CH.commands[cmd.name].label : 'Nothing to ' + cmd.name });
+      state.log.push(entry); state.stats.utterances++;
+      persist(); emit({ record: true, log: true, entry });
+      return entry;
+    }
+
+    const before = snapshot();
+    const how = exp.used.length ? 'macro' : entry.source;
+    actions.forEach(a => {
+      let r = null;
+      if (a.kind === 'context') {
+        const bits = [];
+        if (a.eye) bits.push(eyeLabel(a.eye));
+        if (a.section) bits.push(sectionLabel[a.section] || a.section);
+        if (bits.length) r = { kind: 'context', ok: true, label: bits.join(' · ') };
+      } else if (a.kind === 'finding' && a.finding) r = addFinding(Object.assign({ text: a.text }, a.finding), how);
+      else if (a.kind === 'field') r = setField(a.eye, a.path, a.value, a.mode, a.text, how);
+      else if (a.kind === 'amend') r = amend(a.patch || {}, a.text);
+      else if (a.kind === 'update') r = update(a);
+      else if (a.kind === 'command') r = command(a, entry.effects);
+      else if (a.kind === 'unparsed' && a.text) r = { kind: 'unparsed', label: a.text };
+      if (r) entry.results.push(r);
+    });
+    if (!entry.results.length) entry.results.push({ kind: 'unparsed', label: heard });
+
+    const after = snapshot();
+    const changed = after !== before;
+    if (opts.dry) { restore(before); return entry; }
+
+    state.ctx = Object.assign({ eye: null, section: null, capture: null }, parsed.ctx || {});
+    const sw = entry.results.find(r => r.switchTo);
+    if (sw) { state.ctx.eye = sw.switchTo; state.ctx.capture = null; }
+    if (changed) pushUndo(before);
+    const items = entry.results.filter(r => r.ok && (r.kind === 'finding' || r.kind === 'field' || r.kind === 'update')).length;
+    state.stats.utterances++;
+    if (entry.source === 'voice') state.stats.items += items;
+    state.log.push(entry);
+    if (state.log.length > 400) state.log.splice(0, state.log.length - 400);
+    persist();
+    emit({ record: true, log: true, entry });
+    return entry;
+  };
+
+  /* ── Edits by hand ──────────────────────────────────────────────────────── */
+  store.setField = function (eye, path, value) {
+    const target = eye ? state.record.eyes[eye] : state.record;
+    if ((schema.get(target, path) || '') === value) return;
+    pushUndo(snapshot());
+    schema.set(target, path, value);
+    state.prov[(eye || 'pt') + ':' + path] = { text: '', how: 'typed' };
+    persist(); emit({ record: true, quiet: true });
+  };
+  store.setPatient = function (key, value) {
+    if (key.indexOf('visit.') === 0) schema.set(state.record, key, value); else state.record.patient[key] = value;
+    persist(); emit({ record: true, quiet: true });
+  };
+  store.setContext = function (patch) {
+    state.ctx = Object.assign({}, state.ctx, patch, { capture: null });
+    persist(); emit({ context: true });
+  };
+  /** Whether a lesion can be dragged: levels and whole-eye signs sit where convention puts them. */
+  store.movable = function (f) {
+    const def = CH.lesions[f.type] || {};
+    return def.geom !== 'level' && def.geom !== 'global' && !f.loc.full;
+  };
+  store.select = function (id) { state.selectedId = id; emit({ selection: true }); };
+  store.removeFinding = function (id) {
+    pushUndo(snapshot());
+    state.record.findings = state.record.findings.filter(f => f.id !== id);
+    if (state.selectedId === id) state.selectedId = null;
+    persist(); emit({ record: true });
+  };
+  store.setStatus = function (id, status) {
+    const f = state.record.findings.find(x => x.id === id);
+    if (!f) return;
+    pushUndo(snapshot());
+    if (status) f.attrs.status = status; else delete f.attrs.status;
+    persist(); emit({ record: true });
+  };
+  /** Dragging a lesion: keep its shape, move its centre. Call checkpoint() once when the drag starts. */
+  store.moveFinding = function (id, clock, r, final) {
+    const f = state.record.findings.find(x => x.id === id);
+    if (!f) return;
+    if (f.loc.clockFrom != null && f.loc.clockTo != null && !f.loc.full) {
+      const half = CH.geo.span(f.loc.clockFrom, f.loc.clockTo) / 2;
+      f.loc.clockFrom = CH.geo.normClock(clock - half);
+      f.loc.clockTo = CH.geo.normClock(clock + half);
+      f.loc.clock = null;
+    } else f.loc.clock = Math.round(clock * 4) / 4;
+    f.loc.r = r; f.loc.zone = null; f.loc.at = null; f.loc.ref = null; f.loc.quadrant = null;
+    f.how = 'moved';
+    if (final) persist();
+    emit({ record: true, drag: !final });
+  };
+
+  /* ── Whole records ──────────────────────────────────────────────────────── */
+  store.replace = function (o) {
+    state.record = upgrade(o.record || schema.emptyRecord());
+    state.previous = o.previous ? { date: o.previous.date, record: upgrade(o.previous.record) } : null;
+    state.injHistory = o.injHistory || [];
+    state.demo = o.demo || null;
+    state.ctx = { eye: null, section: null, capture: null };
+    state.log = []; state.prov = o.prov || {}; state.undo = []; state.redo = [];
+    state.selectedId = null; state.lastFindingId = null;
+    state.stats = { utterances: 0, items: 0 };
+    state.seq = state.record.findings.reduce((m, f) => Math.max(m, parseInt(String(f.id).slice(1), 10) || 0), 0);
+    persist(); emit({ record: true, log: true, replaced: true });
+  };
+  store.newRecord = function (today) {
+    const rec = schema.emptyRecord();
+    rec.visit.date = CH.summary.fmtDate(today || new Date());
+    rec.visit.examiner = state.settings.examiner || '';
+    store.replace({ record: rec });
+  };
+  /** Start today's visit from the last one: the drawing carries forward, today's measurements start empty. */
+  store.startFollowUp = function (today) {
+    const prev = clone(state.record);
+    const rec = schema.emptyRecord();
+    rec.patient = clone(prev.patient);
+    rec.history = clone(prev.history);
+    rec.history.cc = ''; rec.history.hpi = '';
+    rec.visit.date = CH.summary.fmtDate(today || new Date());
+    rec.visit.examiner = prev.visit.examiner;
+    rec.findings = clone(prev.findings).map(f => Object.assign(f, { how: 'carried' }));
+    ['OD', 'OS'].forEach(eye => {
+      rec.eyes[eye].rx = clone(prev.eyes[eye].rx);
+      rec.eyes[eye].inj.interval = prev.eyes[eye].inj.interval;
+    });
+    const hist = state.injHistory.slice();
+    ['OD', 'OS'].forEach(eye => { const i = prev.eyes[eye].inj; if (i.drug) hist.push({ date: prev.visit.date, eye, drug: i.drug, number: i.number, interval: i.interval }); });
+    store.replace({ record: rec, previous: { date: prev.visit.date, record: prev }, injHistory: hist, demo: state.demo });
+  };
+  store.clearAll = function () {
+    try { if (root.localStorage) { root.localStorage.removeItem(KEY); } } catch (e) { /* ignore */ }
+    store.newRecord();
+  };
+  store.resetProfile = function () { state.profile = Object.assign({ name: state.profile.name || '' }, CH.macros.starters()); store.saveProfile(); };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = CH;
+})(typeof window !== 'undefined' ? window : globalThis);

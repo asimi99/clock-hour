@@ -1,0 +1,19 @@
+# Runs every test file on each push and pull request.
+name: tests
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run all test files
+        run: |
+          for f in tests/*.test.js; do
+            echo "== $f"
+            node --test "$f" || exit 1
+          done
