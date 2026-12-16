@@ -6,7 +6,7 @@
 <title>Clock Hour</title>
 <meta name="description" content="Voice charting for ophthalmology. Call out findings and Clock Hour draws them on the fundus and anterior segment charts and writes the note. A prototype with invented cases only.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#162023" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#171a20" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Clock Hour">
@@ -19,8 +19,8 @@
 <meta property="og:description" content="Call out findings and Clock Hour draws them on the eye charts and writes the note. A prototype with invented cases only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=7">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="css/app.css?v=8">
 </head>
 <body>
 
@@ -64,7 +64,7 @@
     <form class="type" id="typeForm" autocomplete="off">
       <label class="sr" for="typeBox">Type a call-out</label>
       <input id="typeBox" type="text" placeholder="Type a call-out: horseshoe tear at 2 o'clock" spellcheck="false">
-      <button type="submit">Chart</button>
+      <button type="submit">Add</button>
     </form>
 
     <div class="console-actions">
@@ -92,9 +92,8 @@
     <nav class="tabs" role="tablist" aria-label="Views">
       <button role="tab" aria-selected="true" data-view="chart" id="tab-chart">Chart</button>
       <button role="tab" aria-selected="false" data-view="note" id="tab-note">Note</button>
-      <button role="tab" aria-selected="false" data-view="letter" id="tab-letter">Letter</button>
-      <button role="tab" aria-selected="false" data-view="macros" id="tab-macros">My shorthand</button>
-      <button role="tab" aria-selected="false" data-view="guide" id="tab-guide">What to say</button>
+      <button role="tab" aria-selected="false" data-view="macros" id="tab-macros">Shorthand</button>
+      <button role="tab" aria-selected="false" data-view="guide" id="tab-guide">Guide</button>
     </nav>
 
     <div class="view" id="view-chart" role="tabpanel" aria-labelledby="tab-chart"></div>
@@ -113,21 +112,6 @@
         </div>
       </div>
       <pre class="note" id="noteText" tabindex="0"></pre>
-    </div>
-
-    <div class="view" id="view-letter" role="tabpanel" aria-labelledby="tab-letter" hidden>
-      <div class="view-head">
-        <div>
-          <h2>Letter to the referring doctor</h2>
-          <p class="lede">Drafted from today's record. Edit it here before copying; edits stay until the record changes and you redraft.</p>
-        </div>
-        <div class="btns">
-          <button type="button" id="copyLetter">Copy letter</button>
-          <button type="button" id="redraftLetter" class="quiet">Redraft from record</button>
-        </div>
-      </div>
-      <label class="sr" for="letterText">Letter</label>
-      <textarea class="letter" id="letterText" spellcheck="true"></textarea>
     </div>
 
     <div class="view" id="view-macros" role="tabpanel" aria-labelledby="tab-macros" hidden></div>
@@ -178,22 +162,23 @@
     <li>In Chrome's default mode, speech audio goes to Google's speech service.</li>
     <li>The record stays in this browser.</li>
   </ul>
-  <div class="notice-foot"><button type="button" id="fvOk">Got it</button></div>
+  <div class="notice-foot"><button type="button" id="fvDemo" class="quiet">Play the demo exam</button><button type="button" id="fvOk">Got it</button></div>
 </section>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="js/catalog.js?v=7"></script>
-<script src="js/parser.js?v=7"></script>
-<script src="js/fundus.js?v=7"></script>
-<script src="js/anterior.js?v=7"></script>
-<script src="js/summary.js?v=7"></script>
-<script src="js/macros.js?v=7"></script>
-<script src="js/store.js?v=7"></script>
-<script src="js/speech.js?v=7"></script>
-<script src="js/demo.js?v=7"></script>
-<script src="js/app.js?v=7"></script>
-<script src="js/notice.js?v=7"></script>
-<script src="js/mobile.js?v=7"></script>
+<script src="js/catalog.js?v=8"></script>
+<script src="js/parser.js?v=8"></script>
+<script src="js/fundus.js?v=8"></script>
+<script src="js/anterior.js?v=8"></script>
+<script src="js/summary.js?v=8"></script>
+<script src="js/macros.js?v=8"></script>
+<script src="js/store.js?v=8"></script>
+<script src="js/speech.js?v=8"></script>
+<script src="js/demo.js?v=8"></script>
+<script src="js/app.js?v=8"></script>
+<script src="js/compact.js?v=8"></script>
+<script src="js/notice.js?v=8"></script>
+<script src="js/mobile.js?v=8"></script>
 </body>
 </html>

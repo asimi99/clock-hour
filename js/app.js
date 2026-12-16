@@ -360,9 +360,7 @@
     renderBooking();
     renderInjections();
     if (change.log || change.replaced) renderLog();
-    if (change.replaced) letterDirty = false;
     if (!$('#view-note').hidden) renderNote();
-    if (!$('#view-letter').hidden && !letterDirty) renderLetter();
   }
 
   /* ══ Dragging a lesion on the chart ════════════════════════════════════ */
@@ -557,11 +555,9 @@
     playing = false; btn.textContent = 'Play demo exam';
   }
 
-  /* ══ Note, letter, exports ═════════════════════════════════════════════ */
+  /* ══ Note and exports ═════════════════════════════════════════════ */
 
-  let letterDirty = false;
   function renderNote() { $('#noteText').textContent = S.note(state.record, { today: new Date() }); }
-  function renderLetter() { $('#letterText').value = S.letter(state.record, { today: new Date() }); letterDirty = false; }
 
   function copyText(text) {
     const done = () => toast('Copied.');
@@ -599,9 +595,6 @@
       $$('svg.chart').forEach((svg, i) => { if (findingsFor(state.record, svg.dataset.eye, svg.dataset.chart).length) setTimeout(() => svgToPng(svg, fileStem() + '_' + svg.dataset.chart + '_' + svg.dataset.eye + '.png'), i * 250); });
     });
     $('#jsonBtn').addEventListener('click', () => download(fileStem() + '.json', new Blob([JSON.stringify({ app: 'Clock Hour', version: CH.VERSION, record: state.record, previous: state.previous, injHistory: state.injHistory }, null, 2)], { type: 'application/json' })));
-    $('#copyLetter').addEventListener('click', () => copyText($('#letterText').value));
-    $('#redraftLetter').addEventListener('click', renderLetter);
-    $('#letterText').addEventListener('input', () => { letterDirty = true; });
   }
 
   /* ══ My shorthand ══════════════════════════════════════════════════════ */
@@ -746,7 +739,6 @@
     $$('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === name)));
     $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + name; });
     if (name === 'note') renderNote();
-    if (name === 'letter' && !letterDirty) renderLetter();
     if (name === 'macros') buildMacros();
     if (name === 'guide') buildGuide();
   }
@@ -793,7 +785,7 @@
     $('#demoBtn').addEventListener('click', playDemo);
     if (!had) CH.demo.load('tear', 'instant');
     else renderAll({ log: true, replaced: true });
-    const fromHash = () => { const view = (location.hash || '').replace('#', ''); showView(['note', 'letter', 'macros', 'guide'].indexOf(view) >= 0 ? view : 'chart'); };
+    const fromHash = () => { const view = (location.hash || '').replace('#', ''); showView(['note', 'macros', 'guide'].indexOf(view) >= 0 ? view : 'chart'); };
     fromHash();
     window.addEventListener('hashchange', fromHash);
   }

@@ -9,8 +9,12 @@
   try { seen = localStorage.getItem(KEY) === '1'; } catch (e) { /* storage unavailable */ }
   if (seen) return;
   box.hidden = false;
-  ok.addEventListener('click', function () {
+  function dismiss() {
     box.hidden = true;
     try { localStorage.setItem(KEY, '1'); } catch (e) { /* storage unavailable */ }
-  });
+  }
+  ok.addEventListener('click', dismiss);
+  var demo = document.getElementById('fvDemo');
+  var play = document.getElementById('demoBtn');
+  if (demo && play) demo.addEventListener('click', function () { dismiss(); play.click(); });
 })();

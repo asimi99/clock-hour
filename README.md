@@ -4,7 +4,7 @@ A voice charting prototype for ophthalmology. The doctor calls out findings at t
 indirect ophthalmoscope or slit lamp ("right eye, horseshoe tear at 11 o'clock,
 anterior to the equator, half a disc diameter") and Clock Hour draws them on the
 fundus and anterior-segment charts in the standard colour code, fills the exam
-fields, and writes the note, the letter to the referring doctor and the booking
+fields, and writes the note and the booking
 request for the front desk.
 
 **Live site: https://asimi99.github.io/clock-hour/**
@@ -47,7 +47,7 @@ Before the meeting
   example. Then **Blank record** when you want to start live.
 
 In the meeting
-1. Show the finished example first (the chart, then the Note and Letter tabs).
+1. Show the finished example first (the chart, then the Note tab).
    This is the "what you get" moment.
 2. Click **Blank record**, then **Start listening**, and hand over: ask the doctor to
    dictate a real-looking (invented) exam the way he would to a scribe. Good openers:
@@ -89,8 +89,8 @@ Things to say out loud while demoing
 - Follow-up visits carry the last drawing forward (shown faintly underneath), and
   "the tear is sealed" updates what is already drawn.
 - Outputs: the note to paste into the chart, a printable record sheet with both
-  drawings (print to PDF to attach), PNG images of the drawings, a letter to the
-  referring doctor, and the booking request for the front desk.
+  drawings (print to PDF to attach), PNG images of the drawings,
+  and the booking request for the front desk.
 
 ## How it works
 
@@ -103,7 +103,7 @@ Plain static web app, no build step and no dependencies.
 | `js/fundus.js`, `js/anterior.js` | The two chart renderers (SVG) |
 | `js/macros.js` | Personal shorthand and mis-hearing corrections |
 | `js/store.js` | The record, undo, and applying actions |
-| `js/summary.js` | Note, letter and booking request |
+| `js/summary.js` | Note and booking request |
 | `js/speech.js` | Chrome speech recognition, tones and read-back |
 | `js/app.js`, `index.html`, `css/app.css` | The screen |
 
