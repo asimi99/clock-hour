@@ -7,7 +7,7 @@ fundus and anterior-segment charts in the standard colour code, fills the exam
 fields, and writes the note and the booking
 request for the front desk.
 
-**Live site: https://asimi99.github.io/clock-hour/**
+**Live site: https://asimi99.github.io/iclock/**
 
 It is a prototype for demonstration with invented cases only. Nothing leaves your
 computer except the audio Chrome's speech service hears (see "Privacy" below).
