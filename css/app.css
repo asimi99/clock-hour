@@ -93,10 +93,12 @@ button.patient:not(.plain) { display: flex; align-items: baseline; gap: 10px; mi
 :root[data-theme="dark"] .eye-ind button[aria-pressed="true"] { color: #10181a; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .eye-ind button[aria-pressed="true"] { color: #10181a; } }
 
-button.mic:not(.plain) { display: flex; align-items: center; gap: 9px; padding: 9px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); border-color: var(--accent); min-width: 172px; justify-content: center; }
-.mic-dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; opacity: .7; }
+button.mic:not(.plain) { display: flex; align-items: center; gap: 10px; padding: 11px 22px 11px 18px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); border-color: var(--accent); min-width: 196px; justify-content: center; font-size: 15.5px; font-weight: 700; box-shadow: 0 0 0 4px var(--accent-soft), 0 4px 12px rgba(17, 24, 39, .18); }
+button.mic:not(.plain):hover { filter: brightness(1.12); }
+.mic-dot { width: 20px; height: 20px; flex: none; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5.500 11a6.500 6.500 0 0013 0M12 17.500V21M8.500 21h7'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5.500 11a6.500 6.500 0 0013 0M12 17.500V21M8.500 21h7'/%3E%3C/svg%3E") center / contain no-repeat; }
 button.mic[aria-pressed="true"]:not(.plain) { background: var(--live); border-color: var(--live); color: #fff; }
-button.mic[aria-pressed="true"] .mic-dot { opacity: 1; animation: pulse 1.3s ease-in-out infinite; }
+button.mic[aria-pressed="true"]:not(.plain) { animation: ring 1.4s ease-out infinite; }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(194, 51, 31, .55), 0 4px 12px rgba(17, 24, 39, .18); } 100% { box-shadow: 0 0 0 16px rgba(194, 51, 31, 0), 0 4px 12px rgba(17, 24, 39, .18); } }
 button.mic.off:not(.plain) { background: var(--surface-2); color: var(--muted); border-color: var(--line-strong); }
 @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.6); opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
@@ -348,15 +350,15 @@ dialog::backdrop { background: rgba(10, 18, 22, .45); }
   .bar-right { margin-left: 0; width: auto; gap: 0; }
   .eye-ind button:not(.plain) { padding: 6px 12px 5px; }
 
-  button.mic:not(.plain) { position: fixed; z-index: 45; right: 12px; bottom: calc(var(--tab-h) + var(--sab) + 10px); width: 58px; height: 58px; min-width: 0; padding: 0; border-radius: 50%; box-shadow: 0 6px 18px rgba(10, 18, 22, .28); }
+  button.mic:not(.plain) { position: fixed; z-index: 45; right: 12px; bottom: calc(var(--tab-h) + var(--sab) + 8px); width: 68px; height: 68px; min-width: 0; padding: 0; border-radius: 50%; box-shadow: 0 0 0 5px var(--accent-soft), 0 8px 22px rgba(10, 18, 22, .32); }
   .mic-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .mic-dot { width: 28px; height: 28px; border-radius: 0; opacity: 1; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5.500 11a6.500 6.500 0 0013 0M12 17.500V21M8.500 21h7'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5.500 11a6.500 6.500 0 0013 0M12 17.500V21M8.500 21h7'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .mic-dot { width: 32px; height: 32px; border-radius: 0; opacity: 1; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5.500 11a6.500 6.500 0 0013 0M12 17.500V21M8.500 21h7'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5.500 11a6.500 6.500 0 0013 0M12 17.500V21M8.500 21h7'/%3E%3C/svg%3E") center / contain no-repeat; }
   button.mic[aria-pressed="true"] .mic-dot { animation: none; }
   button.mic[aria-pressed="true"]:not(.plain) { animation: ring 1.4s ease-out infinite; }
   @keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(194, 51, 31, .55), 0 6px 18px rgba(10, 18, 22, .28); } 100% { box-shadow: 0 0 0 16px rgba(194, 51, 31, 0), 0 6px 18px rgba(10, 18, 22, .28); } }
 
   /* voice console: a strip above the tabs that opens into a sheet */
-  .console { position: fixed; z-index: 40; top: auto; left: 10px; right: 80px; bottom: calc(var(--tab-h) + var(--sab) + 14px); height: 50px; flex-direction: row; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+  .console { position: fixed; z-index: 40; top: auto; left: 10px; right: 92px; bottom: calc(var(--tab-h) + var(--sab) + 14px); height: 50px; flex-direction: row; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
   body:not(.sheet-open) .console > :not(.now):not(.interim):not(.sheet-open-btn) { display: none; }
   body:not(.sheet-open) .console .now { flex: none; flex-wrap: nowrap; min-height: 0; max-width: 62%; overflow: hidden; }
   body:not(.sheet-open) .console .now .pill { white-space: nowrap; }
