@@ -1,4 +1,4 @@
-/* Clock Hour — anterior-segment chart (CH.anterior).
+/* iClock — anterior-segment chart (CH.anterior).
  *
  * A pure string builder: CH.anterior.svg(opts) returns the INNER markup for an
  * <svg viewBox="0 0 440 330"> element. No DOM access, so it runs under node.

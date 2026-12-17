@@ -1,4 +1,4 @@
-/* Clock Hour — tests for the fundus chart renderer (CH.fundus).
+/* iClock — tests for the fundus chart renderer (CH.fundus).
  *
  *   node --test tests/render-fundus.test.js
  *

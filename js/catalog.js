@@ -1,4 +1,4 @@
-/* Clock Hour — shared contract.
+/* iClock — shared contract.
  *
  * Everything the other modules agree on lives here: the record shape, the
  * lesion and field catalogues (with the phrases a clinician says for each),

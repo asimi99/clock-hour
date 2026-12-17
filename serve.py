@@ -1,4 +1,4 @@
-"""Serves Clock Hour on this computer only (http://localhost:8787), and tells the
+"""Serves iClock on this computer only (http://localhost:8787), and tells the
 browser not to cache, so a reload always shows the latest files."""
 import http.server
 import socketserver
@@ -18,5 +18,5 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
 
 socketserver.TCPServer.allow_reuse_address = True
 with socketserver.TCPServer(("127.0.0.1", PORT), NoCache) as httpd:
-    print(f"Clock Hour is running at http://localhost:{PORT}/  (Ctrl+C to stop)")
+    print(f"iClock is running at http://localhost:{PORT}/  (Ctrl+C to stop)")
     httpd.serve_forever()

@@ -1,4 +1,4 @@
-/* Clock Hour — fundus chart renderer (CH.fundus).
+/* iClock — fundus chart renderer (CH.fundus).
  *
  * A pure string builder: CH.fundus.svg(opts) returns the INNER markup for an
  * <svg viewBox="0 0 440 440"> element. No DOM access, so it runs under node.

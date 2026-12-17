@@ -1,4 +1,4 @@
-/* Clock Hour — the screen.
+/* iClock — the screen.
  * Builds the record sheet once, then keeps it in step with the store:
  * charts and legends are redrawn, input values are updated in place (so a
  * field being typed in is never disturbed), and whatever speech just
@@ -461,7 +461,7 @@
     if (!CH.speech.supported) {
       btn.classList.add('off'); btn.disabled = true; label.textContent = 'No speech recognition here';
       note.innerHTML = ''; note.className = 'fine engine cloud';
-      note.textContent = 'This browser cannot recognise speech. Open Clock Hour in Chrome to dictate. Typing call-outs and the demo exam work everywhere.';
+      note.textContent = 'This browser cannot recognise speech. Open iClock in Chrome to dictate. Typing call-outs and the demo exam work everywhere.';
       $('#interim').dataset.idle = 'Type a call-out below, or play the demo exam.';
       return;
     }
@@ -594,7 +594,7 @@
       const had = state.selectedId; if (had) store.select(null);
       $$('svg.chart').forEach((svg, i) => { if (findingsFor(state.record, svg.dataset.eye, svg.dataset.chart).length) setTimeout(() => svgToPng(svg, fileStem() + '_' + svg.dataset.chart + '_' + svg.dataset.eye + '.png'), i * 250); });
     });
-    $('#jsonBtn').addEventListener('click', () => download(fileStem() + '.json', new Blob([JSON.stringify({ app: 'Clock Hour', version: CH.VERSION, record: state.record, previous: state.previous, injHistory: state.injHistory }, null, 2)], { type: 'application/json' })));
+    $('#jsonBtn').addEventListener('click', () => download(fileStem() + '.json', new Blob([JSON.stringify({ app: 'iClock', version: CH.VERSION, record: state.record, previous: state.previous, injHistory: state.injHistory }, null, 2)], { type: 'application/json' })));
   }
 
   /* ══ My shorthand ══════════════════════════════════════════════════════ */
@@ -610,7 +610,7 @@
       el('div', { class: 'btns' },
         el('button', { type: 'button', text: 'Add shorthand', onclick: () => { prof.macros.unshift({ id: 'm' + Date.now(), name: 'New shorthand', enabled: true, triggers: [], expansion: '' }); save(); buildMacros(); } }),
         el('button', { type: 'button', class: 'quiet', text: 'Save my profile to a file', onclick: () => download('clock-hour-profile.json', new Blob([JSON.stringify(prof, null, 2)], { type: 'application/json' })) }),
-        el('label', { class: 'quiet', style: 'cursor:pointer;padding:6px 12px;font-weight:700;font-size:13.5px;color:var(--accent)' }, 'Load a profile', el('input', { type: 'file', accept: 'application/json,.json', class: 'sr', onchange: e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { const o = JSON.parse(rd.result); if (!Array.isArray(o.macros)) throw new Error('not a profile'); state.profile = { name: o.name || '', macros: o.macros, corrections: Array.isArray(o.corrections) ? o.corrections : [] }; save(); buildMacros(); toast('Profile loaded.'); } catch (err) { toast('That file is not a Clock Hour profile.'); } }; rd.readAsText(f); } })),
+        el('label', { class: 'quiet', style: 'cursor:pointer;padding:6px 12px;font-weight:700;font-size:13.5px;color:var(--accent)' }, 'Load a profile', el('input', { type: 'file', accept: 'application/json,.json', class: 'sr', onchange: e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { const o = JSON.parse(rd.result); if (!Array.isArray(o.macros)) throw new Error('not a profile'); state.profile = { name: o.name || '', macros: o.macros, corrections: Array.isArray(o.corrections) ? o.corrections : [] }; save(); buildMacros(); toast('Profile loaded.'); } catch (err) { toast('That file is not a iClock profile.'); } }; rd.readAsText(f); } })),
         el('button', { type: 'button', class: 'quiet', text: 'Restore the starters', onclick: () => { store.resetProfile(); buildMacros(); } }))));
 
     const out = el('div', { class: 'out chips' });

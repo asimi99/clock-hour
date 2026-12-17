@@ -1,4 +1,4 @@
-/* Clock Hour — each doctor's own shorthand.
+/* iClock — each doctor's own shorthand.
  *
  * Two personal layers sit in front of the grammar:
  *   corrections — fix what the recogniser mishears ("lettuce" → "lattice")
