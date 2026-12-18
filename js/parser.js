@@ -238,6 +238,9 @@
       else if (CTX_RESET.has(w)) vision = rx = false;
 
       if (w === 'o' && n1 === 'clock') { put('oclock', 2); continue; }
+      // "tear film" and "artificial tears" are not retinal tears
+      if (w === 'tear' && n1 === 'film') { put('tearfilm', 2); continue; }
+      if (w === 'artificial' && /^tears?$/.test(n1 || '')) { put('artificialtears', 2); continue; }
       if (w === 'a' && n1 === 'clock' && UNUM.test(prev || '')) { put('oclock', 2); continue; }
       if (w === 'oclock' && /^positions?$/.test(n1 || '')) { put('oclock', 2); continue; }
       if (w === 'clock' && /^hours?$/.test(n1 || '')) { put('ch', 2); continue; }
@@ -350,6 +353,8 @@
     return out.join(' ')
       .replace(/(\d) percent\b/g, '$1%')
       .replace(/\boclock\b/g, "o'clock")
+      .replace(/\btearfilm\b/g, 'tear film')
+      .replace(/\bartificialtears\b/g, 'artificial tears')
       .replace(/(\d) dd\b/g, '$1 DD')
       .replace(/(\d) ch\b/g, '$1 clock hours')
       .replace(/^[.,\s]+|[.,\s]+$/g, '');
@@ -841,7 +846,8 @@
       if (fr.plural && attrs.count == null && p && p.type === 'list') delete attrs.count;
       const size = m.size ? { w: m.size.w, h: m.size.h == null ? null : m.size.h, unit: m.size.unit } : null;
       if (m.near && !loc.clock && loc.clockFrom == null && !loc.full && !loc.zone && !loc.ref) loc.near = m.near;   // the store places it on the matching finding
-      return { eye, chart: def.chart, type: fr.id, loc, size, attrs, note: m.note.join(' '), text: text(fr.a, fr.b) };
+      // a stray "o'clock" left behind by a number that is not a clock hour ("at 13 o'clock") is not a note
+    return { eye, chart: def.chart, type: fr.id, loc, size, attrs, note: m.note.filter(w => w !== 'oclock').join(' '), text: text(fr.a, fr.b) };
     }
 
     function closeFrame() {
@@ -876,7 +882,7 @@
       // "the laser went well", "the break is supported on the buckle": a mention of what is charted, not a new finding
       if (fr.definite && !hasDetail(m)) { unmark(fr.a, fr.b); return; }
       const es = eyesOf(eye);
-      if (!es.length) { emit({ kind: 'unparsed', text: text(fr.a, fr.b) }); return; }   // which eye? nothing is drawn until one is named
+      if (!es.length) { emit({ kind: 'unparsed', text: text(fr.a, fr.b), why: 'eye' }); return; }   // which eye? nothing is drawn until one is named
       capture = null;
       const hs = m.pos && m.pos.type === 'list' ? m.pos.hs : [null];
       es.forEach(e => hs.forEach(h => emit({ kind: 'finding', finding: buildFinding(fr, e, h), text: text(fr.a, fr.b) })));

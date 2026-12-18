@@ -30,6 +30,19 @@
       }
       flush();
       tables[t].classList.toggle('all-empty', !any);
+      var hint = tables[t].previousElementSibling;
+      if (!hint || !hint.classList || !hint.classList.contains('empty-hint')) {
+        hint = document.createElement('p');
+        hint.className = 'empty-hint';
+        var a = document.createElement('button');
+        a.type = 'button'; a.className = 'linkish'; a.textContent = 'show the fields to type in';
+        a.addEventListener('click', function () { on = false; try { localStorage.setItem(KEY, '0'); } catch (e) { /* storage unavailable */ } apply(); });
+        hint.appendChild(document.createTextNode('Nothing recorded yet. Say it, or '));
+        hint.appendChild(a);
+        hint.appendChild(document.createTextNode('.'));
+        tables[t].parentNode.insertBefore(hint, tables[t]);
+      }
+      hint.classList.toggle('show', !any);
     }
   }
   function apply() {

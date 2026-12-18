@@ -500,6 +500,8 @@
     let clock = finite(loc.clock);
     let from = finite(loc.clockFrom);
     let to = finite(loc.clockTo);
+    // a scleral buckle named with no extent is drawn all the way round, and flagged as assumed
+    if (f.type === 'buckle' && !out.full && clock == null && from == null && to == null) { out.full = true; assumed.push('extent'); }
     if (out.full) { from = 12; to = 12; if (clock == null) clock = 12; }
     else if (from != null && to != null && clock == null) clock = geo.mid(from, to);
 

@@ -285,7 +285,7 @@
       else if (a.kind === 'amend') r = amend(a.patch || {}, a.text);
       else if (a.kind === 'update') r = update(a);
       else if (a.kind === 'command') r = command(a, entry.effects);
-      else if (a.kind === 'unparsed' && a.text) r = { kind: 'unparsed', label: a.text };
+      else if (a.kind === 'unparsed' && a.text) r = { kind: 'unparsed', label: a.text, why: a.why || null };
       if (r) entry.results.push(r);
     });
     if (!entry.results.length) entry.results.push({ kind: 'unparsed', label: heard });

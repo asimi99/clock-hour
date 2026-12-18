@@ -268,6 +268,7 @@
     if (r.kind === 'update') return el('span', { class: 'chip', text: r.label });
     if (r.kind === 'context') return el('span', { class: 'chip ctx', text: r.label });
     if (r.kind === 'command') return el('span', { class: 'chip cmd', text: r.label });
+    if (r.why === 'eye') return el('span', { class: 'chip miss', text: 'not charted: say which eye first' });
     return el('span', { class: 'chip miss', text: 'not charted: ' + r.label });
   }
 
@@ -281,7 +282,7 @@
       if (en.macros && en.macros.length) li.appendChild(el('span', { class: 'via', text: 'your shorthand: ' + en.macros.join(', ') }));
       const chips = el('div', { class: 'chips' });
       const only = en.results.length === 1 && en.results[0].kind === 'unparsed';
-      if (only) chips.appendChild(el('span', { class: 'chip miss', text: 'nothing charted' }));
+      if (only) chips.appendChild(el('span', { class: 'chip miss', text: en.results[0].why === 'eye' ? 'nothing charted: say which eye first' : 'nothing charted' }));
       else en.results.forEach(r => chips.appendChild(chipFor(r)));
       li.appendChild(chips);
       ol.appendChild(li);
@@ -296,7 +297,7 @@
     if (c.capture && CH.fields[c.capture]) now.appendChild(el('span', { class: 'pill cap', text: 'Dictating: ' + CH.fields[c.capture].label.toLowerCase() }));
     if (c.eye === 'OD' || c.eye === 'OS') now.appendChild(el('span', { class: 'pill ' + c.eye.toLowerCase(), text: c.eye + ' · ' + SIDE[c.eye] }));
     else if (c.eye === 'OU') now.appendChild(el('span', { class: 'pill', text: 'Both eyes' }));
-    else now.appendChild(el('span', { class: 'pill', text: 'No eye chosen: say “right eye” or “left eye”' }));
+    else now.appendChild(el('span', { class: 'pill', text: 'Say which eye first' }));
     const sec = { fundus: 'Posterior segment', anterior: 'Anterior segment', exam: 'Examination', history: 'History' }[c.section];
     if (sec && !c.capture) now.appendChild(el('span', { class: 'pill', text: sec }));
     $$('#eyeInd button').forEach(b => b.setAttribute('aria-pressed', String(c.eye === b.dataset.eye || c.eye === 'OU')));
@@ -609,7 +610,7 @@
       el('div', null, el('h2', { text: 'My shorthand' }), el('p', { class: 'lede', text: 'Phrases you already say to patients can chart for you. Each one expands into ordinary call-outs, so anything you can dictate can go in a shorthand. These belong to you, not to the tool: every doctor keeps their own.' })),
       el('div', { class: 'btns' },
         el('button', { type: 'button', text: 'Add shorthand', onclick: () => { prof.macros.unshift({ id: 'm' + Date.now(), name: 'New shorthand', enabled: true, triggers: [], expansion: '' }); save(); buildMacros(); } }),
-        el('button', { type: 'button', class: 'quiet', text: 'Save my profile to a file', onclick: () => download('clock-hour-profile.json', new Blob([JSON.stringify(prof, null, 2)], { type: 'application/json' })) }),
+        el('button', { type: 'button', class: 'quiet', text: 'Save my profile to a file', onclick: () => download('iclock-profile.json', new Blob([JSON.stringify(prof, null, 2)], { type: 'application/json' })) }),
         el('label', { class: 'quiet', style: 'cursor:pointer;padding:6px 12px;font-weight:700;font-size:13.5px;color:var(--accent)' }, 'Load a profile', el('input', { type: 'file', accept: 'application/json,.json', class: 'sr', onchange: e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { const o = JSON.parse(rd.result); if (!Array.isArray(o.macros)) throw new Error('not a profile'); state.profile = { name: o.name || '', macros: o.macros, corrections: Array.isArray(o.corrections) ? o.corrections : [] }; save(); buildMacros(); toast('Profile loaded.'); } catch (err) { toast('That file is not a iClock profile.'); } }; rd.readAsText(f); } })),
         el('button', { type: 'button', class: 'quiet', text: 'Restore the starters', onclick: () => { store.resetProfile(); buildMacros(); } }))));
 

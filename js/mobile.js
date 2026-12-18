@@ -31,6 +31,8 @@
   open.addEventListener('click', function () { if (mq.matches) set(true); });
   close.addEventListener('click', function () { set(false); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') set(false); });
+  var demo = document.getElementById('demoBtn');
+  if (demo) demo.addEventListener('click', function () { set(false); });
   var tabs = document.querySelector('.tabs');
   if (tabs) tabs.addEventListener('click', function () { set(false); });
   var onChange = function () { if (!mq.matches) set(false); };
